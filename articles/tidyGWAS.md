@@ -146,9 +146,9 @@ tidyGWAS(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 14:40:18.792395
+#> Starting at 2026-11-30 14:55:23.537586
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpyhwMPM/file1bb229c12ff7
+#> ℹ Saving output in folder: /tmp/Rtmp7MuJ2X/file1e6e90e3259
 #> 
 #> 
 #> 
@@ -247,7 +247,7 @@ tidyGWAS(
 #> 
 #> ! Removed 21 rows with no dbSNP entry or with incompat alleles
 #> 
-#> /tmp/RtmpyhwMPM/file1bb229c12ff7/pipeline_info/removed_nodbsnp.parquet
+#> /tmp/Rtmp7MuJ2X/file1e6e90e3259/pipeline_info/removed_nodbsnp.parquet
 #> 
 #> 
 #> ── 6) Repairing missings statistics columns if possible ──
@@ -276,7 +276,7 @@ tidyGWAS(
 #> 
 #> ℹ Total running time: 3.9s
 #> 
-#> Saving metadata from analysis to /tmp/RtmpyhwMPM/file1bb229c12ff7/metadata.yaml
+#> Saving metadata from analysis to /tmp/Rtmp7MuJ2X/file1e6e90e3259/metadata.yaml
 #> # A tibble: 99,979 × 21
 #>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
 #>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
@@ -327,9 +327,9 @@ tryCatch(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 14:40:22.929417
+#> Starting at 2026-11-30 14:55:27.614228
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpyhwMPM/file1bb23cde6909
+#> ℹ Saving output in folder: /tmp/Rtmp7MuJ2X/file1e6e23a51b5f
 #> 
 #> 
 #> 
@@ -403,9 +403,9 @@ tidyGWAS(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 14:40:23.274668
+#> Starting at 2026-11-30 14:55:27.96187
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpyhwMPM/file1bb254dc7788
+#> ℹ Saving output in folder: /tmp/Rtmp7MuJ2X/file1e6e60a64470
 #> 
 #> 
 #> 
@@ -508,7 +508,7 @@ tidyGWAS(
 #> 
 #> ! Removed 21 rows with no dbSNP entry or with incompat alleles
 #> 
-#> /tmp/RtmpyhwMPM/file1bb254dc7788/pipeline_info/removed_nodbsnp.parquet
+#> /tmp/Rtmp7MuJ2X/file1e6e60a64470/pipeline_info/removed_nodbsnp.parquet
 #> 
 #> 
 #> ── 6) Repairing missings statistics columns if possible ──
@@ -535,9 +535,9 @@ tidyGWAS(
 #> 
 #> ℹ A total of 21 rows were removed
 #> 
-#> ℹ Total running time: 3.1s
+#> ℹ Total running time: 3s
 #> 
-#> Saving metadata from analysis to /tmp/RtmpyhwMPM/file1bb254dc7788/metadata.yaml
+#> Saving metadata from analysis to /tmp/Rtmp7MuJ2X/file1e6e60a64470/metadata.yaml
 #> # A tibble: 99,979 × 21
 #>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
 #>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
@@ -564,7 +564,7 @@ tidyGWAS returns all its output in a directory.
 ``` r
 
 fs::dir_tree(out)
-#> /tmp/RtmpyhwMPM/file1bb254dc7788
+#> /tmp/Rtmp7MuJ2X/file1e6e60a64470
 #> ├── metadata.yaml
 #> ├── pipeline_info
 #> │   ├── removed_nodbsnp.parquet
