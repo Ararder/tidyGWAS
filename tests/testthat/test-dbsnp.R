@@ -237,3 +237,10 @@ test_that("RSID-only tidyGWAS preserves X:POS and X:POS:A1:A2 rows through updat
   expect_identical(sum(res$RSID == "rs2300001" & res$CHR == "X"), 3L)
   expect_identical(sum(res$RSID == "rs1000001" & res$CHR == "1"), 1L)
 })
+
+test_that("allele_in_alt() matches exact comma-delimited tokens without substring false positives", {
+  expect_identical(
+    allele_in_alt(c("A", "T", "G", "A", "C"), c("A", "A,T", "AT,G", "AT,G", NA_character_)),
+    c(TRUE, TRUE, TRUE, FALSE, FALSE)
+  )
+})

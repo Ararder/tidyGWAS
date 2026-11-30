@@ -38,6 +38,9 @@ utils::globalVariables(c(
 #'  * 'hivestyle' corresponds to [arrow::write_dataset()] split by `CHR`
 #'
 #' @param logfile Should messages be redirected to a logfile?
+#' @param save_raw Should the raw parsed input be written to `raw/<filename>.parquet`?
+#'  Defaults to `TRUE`. Set to `FALSE` to skip writing the raw parquet backup on
+#'  large files; removal accounting still runs using in-memory row IDs.
 #' @param column_names a named list of column names:
 #' `list(RSID = "SNP", POS = "BP")`
 #' @param CaseN manually input number of cases
@@ -97,7 +100,8 @@ tidyGWAS <- function(
     convert_p = 2.225074e-308,
     repair_cols = TRUE,
     keep_columns = FALSE,
-    logfile = FALSE
+    logfile = FALSE,
+    save_raw = TRUE
 ) {
   rlang::check_required(tbl)
   rlang::check_required(dbsnp_path)
@@ -117,7 +121,7 @@ tidyGWAS <- function(
     allow_duplications = allow_duplications,
     convert_p = convert_p,
     repair_cols = repair_cols, keep_columns = keep_columns,
-    logfile = logfile
+    logfile = logfile, save_raw = save_raw
   )
 
   # Part 1: Input parse & column standardization ------------------------------
@@ -125,7 +129,7 @@ tidyGWAS <- function(
   parsed <- parse_input(tbl, ...)
   tbl <- parsed$tbl
   rows_start <- nrow(tbl)
-  filepaths <- setup_pipeline_paths(output_dir, parsed$filename)
+  filepaths <- setup_pipeline_paths(output_dir, parsed$filename, save_raw = save_raw)
 
   if (isTRUE(logfile)) {
     cli::cli_alert_info("Output is redirected to logfile: {.file {filepaths$logfile}}")
@@ -139,7 +143,9 @@ tidyGWAS <- function(
   cli::cli_inform("with {rows_start} rows in input data.frame")
   cli::cli_alert_info("Saving output in folder: {.file {filepaths$base}}")
 
-  arrow::write_parquet(tbl, filepaths$raw_sumstats)
+  if (isTRUE(save_raw)) {
+    arrow::write_parquet(tbl, filepaths$raw_sumstats)
+  }
 
   prep <- prepare_input_columns(
     tbl = tbl,
@@ -239,7 +245,7 @@ tidyGWAS <- function(
     }
   }
 
-  identify_removed_rows(dplyr::select(main, rowid), filepaths)
+  identify_removed_rows(dplyr::select(main, rowid), filepaths, rows_start = rows_start)
 
   if (flag_discrep_freq != "None") {
     if (!"EAF" %in% colnames(main)) {
@@ -282,6 +288,7 @@ tidyGWAS <- function(
     repair_cols = repair_cols,
     keep_columns = keep_columns,
     logfile = logfile,
+    save_raw = save_raw,
     default_build = default_build,
     inferred_build = aligned$inferred_build,
     study_ControlN = ControlN,
@@ -299,6 +306,7 @@ validate_tidyGWAS_args <- function(
     tbl, dbsnp_path, output_dir,
     CaseN, ControlN, N, est_ancestry, impute_freq, impute_freq_file,
     min_EAF, allow_duplications, convert_p, repair_cols, keep_columns, logfile,
+    save_raw = TRUE,
     call = rlang::caller_env()
 ) {
   (rlang::is_scalar_character(tbl) | "data.frame" %in% class(tbl)) ||
@@ -343,6 +351,7 @@ validate_tidyGWAS_args <- function(
   stopifnot(rlang::is_bool(keep_columns))
   stopifnot(rlang::is_bool(allow_duplications))
   stopifnot("logfile can only be TRUE or FALSE" = rlang::is_bool(logfile))
+  stopifnot("save_raw can only be TRUE or FALSE" = rlang::is_bool(save_raw))
   stopifnot("The `output_dir` specified already exists" = !dir.exists(output_dir))
 
   invisible(TRUE)

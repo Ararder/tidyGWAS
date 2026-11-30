@@ -1,12 +1,14 @@
 # Pipeline output paths, standardization, disk writing, removal accounting, and metadata
 
-setup_pipeline_paths <- function(outdir, filename) {
+setup_pipeline_paths <- function(outdir, filename, save_raw = TRUE) {
   if (missing(filename)) filename <- "raw"
   stopifnot("The provided output folder already exists" = !dir.exists(outdir))
   pipeline_info <- paste(outdir, "pipeline_info", sep = "/")
   dir.create(outdir, recursive = TRUE)
   dir.create(pipeline_info, recursive = TRUE)
-  dir.create(paste(outdir, "raw", sep = "/"))
+  if (isTRUE(save_raw)) {
+    dir.create(paste(outdir, "raw", sep = "/"))
+  }
 
   list(
     "base" = outdir,
@@ -82,19 +84,26 @@ standardize_column_order <- function(tbl, extra_columns = character()) {
   )
   end <- c("rowid", "multi_allelic", "REF_37", "REF_38")
 
-  dplyr::select(
+  out <- dplyr::select(
     tbl,
     dplyr::all_of(first),
     dplyr::any_of(second),
     dplyr::all_of(end),
     dplyr::all_of(extra_columns)
-  ) |>
-    dplyr::mutate(
-      dplyr::across(dplyr::any_of(char_cols), as.character),
-      dplyr::across(dplyr::any_of(integer_cols), as.integer),
-      dplyr::across(dplyr::any_of(double), as.double),
-      dplyr::across(dplyr::any_of(logical), as.logical)
-    )
+  )
+  for (col in intersect(char_cols, colnames(out))) {
+    if (!is.character(out[[col]])) out[[col]] <- as.character(out[[col]])
+  }
+  for (col in intersect(integer_cols, colnames(out))) {
+    if (!is.integer(out[[col]])) out[[col]] <- as.integer(out[[col]])
+  }
+  for (col in intersect(double, colnames(out))) {
+    if (!is.double(out[[col]])) out[[col]] <- as.double(out[[col]])
+  }
+  for (col in intersect(logical, colnames(out))) {
+    if (!is.logical(out[[col]])) out[[col]] <- as.logical(out[[col]])
+  }
+  out
 }
 
 write_finished_tidyGWAS <- function(
@@ -125,9 +134,13 @@ write_finished_tidyGWAS <- function(
   }
 }
 
-identify_removed_rows <- function(finished, filepaths) {
-  start <- arrow::read_parquet(filepaths$raw_sumstats, col_select = "rowid")
-  removed_rows <- dplyr::anti_join(start, finished, by = "rowid")
+identify_removed_rows <- function(finished, filepaths, rows_start = NULL) {
+  start_ids <- if (!is.null(rows_start)) {
+    seq_len(rows_start)
+  } else {
+    arrow::read_parquet(filepaths$raw_sumstats, col_select = "rowid")$rowid
+  }
+  removed_ids <- setdiff(start_ids, finished$rowid)
 
   files_in_dir <- list.files(
     paste0(filepaths$base, "/pipeline_info/"),
@@ -141,15 +154,14 @@ identify_removed_rows <- function(finished, filepaths) {
     removed_rows_with_flags <-
       files_in_dir |>
       purrr::set_names(base::basename) |>
-      purrr::map(arrow::read_parquet) |>
-      purrr::map(\(x) dplyr::select(x, rowid)) |>
+      purrr::map(\(f) arrow::read_parquet(f, col_select = "rowid")) |>
       purrr::list_rbind(names_to = "reason") |>
       dplyr::select(rowid, reason) |>
       dplyr::mutate(reason = stringr::str_remove(reason, "removed_")) |>
       dplyr::mutate(reason = stringr::str_remove(reason, ".parquet"))
   }
 
-  if (sum(!removed_rows$rowid %in% removed_rows_with_flags$rowid)) {
+  if (any(!removed_ids %in% removed_rows_with_flags$rowid)) {
     cli::cli_alert_danger(
       "WARNING: Could not track why some rows were removed. This means that some rows were removed
       that has not been accounted for. possibly unintended rows were removed."
@@ -158,7 +170,7 @@ identify_removed_rows <- function(finished, filepaths) {
 
   breakdown <-
     removed_rows_with_flags |>
-    dplyr::semi_join(removed_rows, by = "rowid") |>
+    dplyr::filter(rowid %in% removed_ids) |>
     dplyr::count(reason)
 
   vec <- c(breakdown$n)

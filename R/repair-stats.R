@@ -29,35 +29,11 @@ repair_stats <- function(tbl, dbsnp_path, impute_freq = c("None", "EUR", "AMR", 
   } else if (repair_eaf) {
     if (impute_freq != "None" && is.null(impute_freq_file)) {
       cli::cli_alert_info("Imputing allele frequency using 1000G data, using population: {impute_freq}")
-      df_eaf <- arrow::open_dataset(paste0(dbsnp_path, "/EAF_REF_1KG")) |>
-        dplyr::filter(.data[["ancestry"]] == impute_freq) |>
-        dplyr::select(CHR, POS_38 = POS, EffectAllele, OtherAllele, EAF) |>
-        dplyr::collect()
-      join_id <- c("CHR", "POS_38")
+      tbl$EAF <- match_eaf_ref(tbl, dbsnp_path = dbsnp_path, pop = impute_freq)
     } else {
       cli::cli_alert_info("Imputing allele frequency using custom frequency file")
-      df_eaf <- arrow::read_parquet(impute_freq_file)
-      stopifnot(all(c("RSID", "EffectAllele", "OtherAllele", "EAF") %in% colnames(df_eaf)))
-      df_eaf <- dplyr::select(df_eaf, RSID, EffectAllele, OtherAllele, EAF)
-      join_id <- "RSID"
+      tbl$EAF <- match_eaf_ref(tbl, dbsnp_path = dbsnp_path, impute_freq_file = impute_freq_file)
     }
-
-    join_cols <- c(join_id, "EffectAllele", "OtherAllele")
-    df_eaf <- dplyr::distinct(df_eaf, dplyr::pick(dplyr::all_of(join_cols)), .keep_all = TRUE)
-    key_tbl <- dplyr::distinct(tbl, dplyr::pick(dplyr::all_of(join_cols)))
-
-    tbl1 <- dplyr::inner_join(key_tbl, df_eaf, by = join_cols) |>
-      dplyr::select(dplyr::all_of(c(join_cols, "EAF")))
-
-    swapped_by <- c(join_id, "EffectAllele" = "OtherAllele", "OtherAllele" = "EffectAllele")
-    tbl2 <- dplyr::inner_join(key_tbl, df_eaf, by = swapped_by) |>
-      dplyr::mutate(EAF = 1 - EAF) |>
-      dplyr::select(dplyr::all_of(c(join_cols, "EAF")))
-
-    final_eaf <- dplyr::bind_rows(tbl1, tbl2) |>
-      dplyr::distinct(dplyr::pick(dplyr::all_of(join_cols)), .keep_all = TRUE)
-
-    tbl <- dplyr::left_join(tbl, final_eaf, by = join_cols, relationship = "many-to-one")
     n_matched <- sum(!is.na(tbl$EAF))
     cli::cli_alert_success("Was able to add allele frequency for {n_matched} / {nrow(tbl)} SNPs")
   }
@@ -156,11 +132,95 @@ impute_N <- function(tbl) {
   dplyr::mutate(tbl, N = as.integer(n_raw))
 }
 
-read_freq_ref <- function(flag_discrep_freq, dbsnp_path) {
-  arrow::open_dataset(paste0(dbsnp_path, "/EAF_REF_1KG")) |>
-    dplyr::filter(.data[["ancestry"]] == flag_discrep_freq) |>
-    dplyr::select(CHR, POS_38 = POS, EffectAllele, OtherAllele, EAF) |>
-    dplyr::collect()
+match_eaf_ref <- function(tbl, dbsnp_path, pop = NULL, impute_freq_file = NULL) {
+  n <- nrow(tbl)
+  if (n == 0L) {
+    return(double())
+  }
+
+  if (is.null(impute_freq_file)) {
+    valid_in <- !is.na(tbl$CHR) & !is.na(tbl$POS_38) &
+      !is.na(tbl$EffectAllele) & !is.na(tbl$OtherAllele)
+    if (!any(valid_in)) {
+      return(rep(NA_real_, n))
+    }
+
+    dset <- arrow::open_dataset(file.path(dbsnp_path, "EAF_REF_1KG"))
+    pos_type <- dset$schema$GetFieldByName("POS")$type
+    pos_vals <- if (pos_type == arrow::int32()) {
+      as.integer(tbl$POS_38[valid_in])
+    } else {
+      as.double(tbl$POS_38[valid_in])
+    }
+    keys <- arrow::arrow_table(
+      CHR = as.character(tbl$CHR[valid_in]),
+      POS = pos_vals
+    )
+
+    ref_df <- dset |>
+      dplyr::filter(.data[["ancestry"]] == pop) |>
+      dplyr::select("CHR", "POS", "EffectAllele", "OtherAllele", "EAF") |>
+      dplyr::semi_join(keys, by = c("CHR", "POS")) |>
+      dplyr::collect()
+    if (nrow(ref_df) == 0L) {
+      return(rep(NA_real_, n))
+    }
+
+    ref_dt <- data.table::as.data.table(ref_df)
+    ref_dt[["POS_38"]] <- as.integer(ref_dt[["POS"]])
+    ref_dt[["POS"]] <- NULL
+    key_cols <- c("CHR", "POS_38", "EffectAllele", "OtherAllele")
+  } else {
+    valid_in <- !is.na(tbl$RSID) & !is.na(tbl$EffectAllele) & !is.na(tbl$OtherAllele)
+    if (!any(valid_in)) {
+      return(rep(NA_real_, n))
+    }
+
+    dset <- arrow::open_dataset(impute_freq_file)
+    stopifnot(all(c("RSID", "EffectAllele", "OtherAllele", "EAF") %in% names(dset)))
+    keys <- arrow::arrow_table(RSID = unique(as.character(tbl$RSID[valid_in])))
+
+    ref_df <- dset |>
+      dplyr::select("RSID", "EffectAllele", "OtherAllele", "EAF") |>
+      dplyr::semi_join(keys, by = "RSID") |>
+      dplyr::collect()
+    if (nrow(ref_df) == 0L) {
+      return(rep(NA_real_, n))
+    }
+
+    ref_dt <- data.table::as.data.table(ref_df)
+    key_cols <- c("RSID", "EffectAllele", "OtherAllele")
+  }
+
+  # Drop NA keys and deduplicate reference so lookup is strictly many-to-one
+  ref_valid <- Reduce(`&`, lapply(key_cols, \(col) !is.na(ref_dt[[col]])))
+  ref_dt <- ref_dt[ref_valid]
+  if (nrow(ref_dt) == 0L) {
+    return(rep(NA_real_, n))
+  }
+  ref_dt <- unique(ref_dt, by = key_cols)
+
+  in_idx <- which(valid_in)
+  query_direct <- data.table::as.data.table(tbl[in_idx, key_cols, drop = FALSE])
+  if ("POS_38" %in% key_cols) {
+    query_direct[["POS_38"]] <- as.integer(query_direct[["POS_38"]])
+  }
+  idx1 <- ref_dt[query_direct, on = key_cols, mult = "first", which = TRUE]
+  eaf_matched <- ref_dt[["EAF"]][idx1]
+
+  miss <- which(is.na(eaf_matched))
+  if (length(miss) > 0L) {
+    query_swapped <- query_direct[miss]
+    ea_tmp <- query_swapped[["EffectAllele"]]
+    query_swapped[["EffectAllele"]] <- query_swapped[["OtherAllele"]]
+    query_swapped[["OtherAllele"]] <- ea_tmp
+    idx2 <- ref_dt[query_swapped, on = key_cols, mult = "first", which = TRUE]
+    eaf_matched[miss] <- 1 - ref_dt[["EAF"]][idx2]
+  }
+
+  out <- rep(NA_real_, n)
+  out[in_idx] <- eaf_matched
+  out
 }
 
 add_freq_diff_flag <- function(main, flag_discrep_freq, dbsnp_path) {
@@ -172,41 +232,12 @@ add_freq_diff_flag <- function(main, flag_discrep_freq, dbsnp_path) {
     return(main)
   }
 
-  df_eaf <- read_freq_ref(flag_discrep_freq, dbsnp_path) |>
-    dplyr::distinct(CHR, POS_38, EffectAllele, OtherAllele, .keep_all = TRUE)
+  ref_eaf <- match_eaf_ref(main, dbsnp_path = dbsnp_path, pop = flag_discrep_freq)
+  main$discrep_freq <- abs(main$EAF - ref_eaf) >= 0.2
 
-  sub <- main |>
-    dplyr::mutate(.freq_row_id = dplyr::row_number()) |>
-    dplyr::select(".freq_row_id", CHR, POS_38, EffectAllele, OtherAllele, base_EAF = EAF)
-
-  direct <- dplyr::inner_join(
-    sub,
-    df_eaf,
-    by = c("CHR", "POS_38", "EffectAllele", "OtherAllele")
-  )
-  swapped <- dplyr::inner_join(
-    sub,
-    df_eaf,
-    by = c("CHR", "POS_38", "EffectAllele" = "OtherAllele", "OtherAllele" = "EffectAllele")
-  ) |>
-    dplyr::mutate(EAF = 1 - EAF)
-
-  matched <- dplyr::bind_rows(direct, swapped) |>
-    dplyr::distinct(.data[[".freq_row_id"]], .keep_all = TRUE) |>
-    dplyr::mutate(
-      diff = abs(base_EAF - EAF),
-      discrep_freq = diff >= 0.2
-    ) |>
-    dplyr::select(".freq_row_id", "discrep_freq")
-
-  final <- main |>
-    dplyr::mutate(.freq_row_id = dplyr::row_number()) |>
-    dplyr::left_join(matched, by = ".freq_row_id") |>
-    dplyr::select(-".freq_row_id")
-
-  n_total <- nrow(final)
-  n_matched <- sum(!is.na(final$discrep_freq))
-  n_discrep <- sum(final$discrep_freq, na.rm = TRUE)
+  n_total <- nrow(main)
+  n_matched <- sum(!is.na(main$discrep_freq))
+  n_discrep <- sum(main$discrep_freq, na.rm = TRUE)
   pct_discrep <- if (n_total > 0L) round(n_discrep / n_total, 3) * 100 else 0
 
   cli::cli_alert_info("Using allele frequencies from: {flag_discrep_freq}")
@@ -217,5 +248,5 @@ add_freq_diff_flag <- function(main, flag_discrep_freq, dbsnp_path) {
     "{pct_discrep}% ({n_discrep}) variants with absolute allele frequency difference of >= 20%"
   )
 
-  final
+  main
 }

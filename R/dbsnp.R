@@ -1,9 +1,7 @@
 utils::globalVariables(c(
   "RSID", "POS", "CHR", "EffectAllele", "OtherAllele",
-  "seqnames", "pos", "RefSNP_id", "ref_allele", "alt_alleles","REF_38",
-  "a1_is_ref", "a2_is_ref","incompat_alleles", "rowid", "RSID.x", "POS_38", ":=", "RSID.y","convert_p"
-  ))
-
+  "REF_38", "incompat_alleles", "rowid", "POS_38", ":="
+))
 
 
 #' Infer what genome build a GWAS summary statistics file is on.
@@ -26,10 +24,10 @@ infer_build <- function(tbl, dbsnp_path, n_snps = 10000) {
 
   # try with only CHR 21 (smallest chrom, so much faster)
   subset <- dplyr::slice_sample(dplyr::filter(tbl, CHR == "21"), n = {{ n_snps }})
-  if(nrow(subset) != n_snps) subset <- dplyr::slice_sample(tbl, n = {{ n_snps }})
+  if (nrow(subset) != n_snps) subset <- dplyr::slice_sample(tbl, n = {{ n_snps }})
 
-  b38 <- map_to_dbsnp(tbl = subset, build = "38", dbsnp_path = dbsnp_path)
-  b37 <- map_to_dbsnp(tbl = subset, build = "37", dbsnp_path = dbsnp_path)
+  b38 <- map_to_dbsnp(tbl = subset, build = "38", dbsnp_path = dbsnp_path, cols = c("CHR", "POS_38"))
+  b37 <- map_to_dbsnp(tbl = subset, build = "37", dbsnp_path = dbsnp_path, cols = c("CHR", "POS_37"))
 
   if (nrow(b37) == 0L && nrow(b38) == 0L) {
     cli::cli_warn(
@@ -40,87 +38,148 @@ infer_build <- function(tbl, dbsnp_path, n_snps = 10000) {
   cli::cli_inform("{nrow(b38)} snps matched GRCh38, {nrow(b37)} for GRCh37, inferring build to be {build}")
 
   build
-
-
 }
 
 
-# workhorse of performing joins between the ~1 billion rows of dbSNP and summary statistics to be clenaed
-map_to_dbsnp <- function(tbl, dbsnp_path, build = c("NA", "37", "38")) {
+empty_dbsnp_tbl <- function(cols) {
+  proto <- list(
+    CHR = character(),
+    POS_37 = integer(),
+    POS_38 = integer(),
+    RSID = character(),
+    REF_37 = character(),
+    REF_38 = character(),
+    ALT_37 = character(),
+    ALT_38 = character()
+  )
+  dplyr::as_tibble(proto[cols])
+}
 
-
+# workhorse of performing joins between the ~1 billion rows of dbSNP and summary statistics to be cleaned
+map_to_dbsnp <- function(tbl, dbsnp_path, build = c("NA", "37", "38"), cols = NULL) {
   rlang::check_required(tbl)
   rlang::check_required(dbsnp_path)
   build <- rlang::arg_match(build)
 
-
-  if(!dplyr::is.tbl(tbl)) tbl <- dplyr::tibble(tbl)
+  if (!dplyr::is.tbl(tbl)) tbl <- dplyr::tibble(tbl)
   stopifnot("Cannot map 0 length tibble to dbsnp" = nrow(tbl) > 0)
 
+  all_cols <- c("CHR", "POS_37", "POS_38", "RSID", "REF_37", "REF_38", "ALT_37", "ALT_38")
+  sel_cols <- if (is.null(cols)) all_cols else cols
+  dset <- arrow::open_dataset(file.path(dbsnp_path, "v155"))
 
-
-
-  dset <- arrow::open_dataset(paste0(dbsnp_path, "/v155"))
-
-
-  # join with dbsnp ----------------------------------------------------------
-  if(build == "NA") {
+  if (build == "NA") {
     stopifnot("When mapping with RSID, RSID needs to present" = "RSID" %in% colnames(tbl))
     stopifnot(is.character(tbl$RSID))
 
-    # RSID is stored as integer with "rs" suffix removed for better performance
-    tbl$RSID <- as.integer(stringr::str_sub(tbl$RSID, start = 3))
-
-    # batching by CHR gives SIGNIFICANTLY better performance even though we check ALL rows against each chromosome
-    chrom <- c(1:22, "X", "Y", "MT")
-
-    res <-
-      purrr::map(chrom, \(chrom) dplyr::filter(dset, CHR == {{ chrom }} & RSID %in% tbl$RSID) |> dplyr::collect()) |>
-      purrr::list_rbind()
-
-
-  } else {
-
-    stopifnot("'CHR' and 'POS' need to be present in tbl" =  all(c("CHR", "POS") %in% colnames(tbl)))
-    tbl$CHR <- as.character(tbl$CHR)
-    tbl$POS <- as.integer(tbl$POS)
-
-    # we remove variants that do not have the same chromosome across builds - therefore we can use CHR_38 regardless of build
-    if(build == "37")
-      res <-
-      split(tbl, tbl$CHR) |>
-      purrr::imap(\(df, chrom) dplyr::filter(dset, CHR == {{ chrom }} & POS_37 %in% df$POS) |> dplyr::collect()) |>
-      purrr::list_rbind()
-    else {
-      res <-
-        split(tbl, tbl$CHR) |>
-        purrr::imap(\(df, chrom) dplyr::filter(dset, CHR == {{ chrom }} & POS_38 %in% df$POS) |> dplyr::collect()) |>
-        purrr::list_rbind()
-
+    # RSID is stored as int32 with "rs" prefix removed for compact parquet storage
+    rs_int <- suppressWarnings(as.integer(substr(tbl$RSID, 3L, 20L)))
+    rs_int <- unique(rs_int[!is.na(rs_int)])
+    if (length(rs_int) == 0L) {
+      return(empty_dbsnp_tbl(sel_cols))
     }
 
+    q <- dset |>
+      dplyr::select(dplyr::all_of(sel_cols)) |>
+      dplyr::semi_join(arrow::arrow_table(RSID = rs_int), by = "RSID")
+    if ("RSID" %in% sel_cols) {
+      q <- dplyr::mutate(q, RSID = paste0("rs", RSID))
+    }
+    res <- dplyr::collect(q)
+  } else {
+    stopifnot("'CHR' and 'POS' need to be present in tbl" = all(c("CHR", "POS") %in% colnames(tbl)))
+    chr_vec <- as.character(tbl$CHR)
+    pos_vec <- as.integer(tbl$POS)
+    ok <- !is.na(chr_vec) & !is.na(pos_vec)
+    if (!any(ok)) {
+      return(empty_dbsnp_tbl(sel_cols))
+    }
+
+    pos_col <- paste0("POS_", build)
+    res <- split(pos_vec[ok], chr_vec[ok]) |>
+      purrr::imap(\(pos_chr, chrom) {
+        pos_u <- unique(pos_chr)
+        lo <- min(pos_u)
+        hi <- max(pos_u)
+        q <- dset |>
+          dplyr::filter(
+            .data[["CHR"]] == chrom,
+            .data[[pos_col]] >= lo,
+            .data[[pos_col]] <= hi,
+            .data[[pos_col]] %in% pos_u
+          ) |>
+          dplyr::select(dplyr::all_of(sel_cols))
+        if ("RSID" %in% sel_cols) {
+          q <- dplyr::mutate(q, RSID = paste0("rs", RSID))
+        }
+        dplyr::collect(q)
+      }) |>
+      purrr::list_rbind()
   }
 
+  if (nrow(res) == 0L) {
+    return(empty_dbsnp_tbl(sel_cols))
+  }
 
-
-  res |>
-    dplyr::mutate(RSID = stringr::str_c("rs", RSID)) |>
-    # ensure correct types
-    dplyr::mutate(
-      dplyr::across(c("CHR", "REF_38", "ALT_38", "REF_37", "ALT_37"), as.character),
-      POS_37 = as.integer(POS_37),
-      POS_38 = as.integer(POS_38)
-    )
-
-
-
+  char_cols <- intersect(c("CHR", "RSID", "REF_38", "ALT_38", "REF_37", "ALT_37"), colnames(res))
+  int_cols <- intersect(c("POS_37", "POS_38"), colnames(res))
+  for (col in char_cols) {
+    if (!is.character(res[[col]])) res[[col]] <- as.character(res[[col]])
+  }
+  for (col in int_cols) {
+    if (!is.integer(res[[col]])) res[[col]] <- as.integer(res[[col]])
+  }
+  res
 }
 
+allele_in_alt <- function(al, alt) {
+  out <- !is.na(al) & !is.na(alt) & al == alt
+  multi <- which(!out & !is.na(al) & !is.na(alt) & nchar(alt, type = "bytes") > 1L)
+  if (length(multi) > 0L) {
+    out[multi] <- stringr::str_detect(
+      paste0(",", alt[multi], ","),
+      stringr::fixed(paste0(",", al[multi], ","))
+    )
+  }
+  out
+}
 
+match_alleles_to_dbsnp <- function(ea, oa, ref, alt, no_entry) {
+  ok_direct <- !no_entry & !is.na(ref) & (
+    (ea == ref & allele_in_alt(oa, alt)) |
+      (oa == ref & allele_in_alt(ea, alt))
+  )
+  need_flip <- which(!no_entry & !ok_direct)
+  flipped_ok <- integer()
 
+  if (length(need_flip) > 0L) {
+    comp <- c(A = "T", T = "A", G = "C", C = "G")
+    ea_f <- unname(comp[ea[need_flip]])
+    oa_f <- unname(comp[oa[need_flip]])
+    ref_f <- ref[need_flip]
+    alt_f <- alt[need_flip]
+    is_f <- !is.na(ref_f) & (
+      (ea_f == ref_f & allele_in_alt(oa_f, alt_f)) |
+        (oa_f == ref_f & allele_in_alt(ea_f, alt_f))
+    )
+    flipped_ok <- need_flip[which(is_f)]
+  }
 
+  incompat <- !ok_direct
+  if (length(flipped_ok) > 0L) {
+    incompat[flipped_ok] <- FALSE
+  }
+  strand_flipped <- logical(length(ea))
+  if (length(flipped_ok) > 0L) {
+    strand_flipped[flipped_ok] <- TRUE
+  }
 
+  cli::cli_alert_info(
+    "{length(flipped_ok)} rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping"
+  )
 
+  list(incompat_alleles = incompat, strand_flipped = strand_flipped)
+}
 
 
 #' Augment a data.frame with information from dbSNP
@@ -143,117 +202,117 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
   rlang::check_required(dbsnp_path)
   if (!"rowid" %in% colnames(tbl)) tbl$rowid <- seq_len(nrow(tbl))
 
-  if(repair == "rsid") {
+  if (repair == "rsid") {
     tbl <- dplyr::select(tbl, -dplyr::any_of("RSID"))
-    if(build == "NA") build <- infer_build(tbl, dbsnp_path = dbsnp_path)
-    merge_cols <- c("CHR", paste0("POS_", build))
-    cols_for_allele_check <- c("CHR", paste0("POS_", build), "RSID", "REF_37", "REF_38")
-    dbsnp <- map_to_dbsnp(tbl, build = build, dbsnp_path = dbsnp_path)
-
-    new_name <- paste0("POS_", build)
-    tbl <- dplyr::rename(tbl, {{ new_name }} := "POS")
+    if (build == "NA") build <- infer_build(tbl, dbsnp_path = dbsnp_path)
+    pos_col <- paste0("POS_", build)
+    other_pos_col <- if (build == "37") "POS_38" else "POS_37"
+    merge_cols <- c("CHR", pos_col)
+    alt_col <- paste0("ALT_", build)
+    dbsnp <- map_to_dbsnp(
+      tbl,
+      build = build,
+      dbsnp_path = dbsnp_path,
+      cols = c("CHR", "POS_37", "POS_38", "RSID", "REF_37", "REF_38", alt_col)
+    )
+    tbl <- dplyr::rename(tbl, {{ pos_col }} := "POS")
+    tbl$CHR <- as.character(tbl$CHR)
+    tbl[[pos_col]] <- as.integer(tbl[[pos_col]])
   } else {
-    merge_cols <- c("RSID")
+    merge_cols <- "RSID"
     # if matching by RSID, there is no concept of genome build. However,
     # there's a subset of entries where dbSNP ref allele differs by build.
     # most GWASes are still on GRCh37, so default to "37" when build is "NA"
     if (build == "NA") build <- "37"
+    alt_col <- paste0("ALT_", build)
     tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS"))) |>
       dplyr::mutate(RSID = tolower(trimws(as.character(RSID))))
-    dbsnp <- map_to_dbsnp(tbl = tbl, dbsnp_path = dbsnp_path)
-
+    dbsnp <- map_to_dbsnp(
+      tbl = tbl,
+      dbsnp_path = dbsnp_path,
+      cols = c("CHR", "POS_37", "POS_38", "RSID", "REF_37", "REF_38", alt_col)
+    )
   }
 
-  # append CHR/POS or RSID
-  tbl <-
-    dplyr::left_join(
-      tbl,
-      dplyr::select(dbsnp, dplyr::all_of(c("CHR", "POS_38", "POS_37", "RSID", "REF_37", "REF_38"))),
-      by = merge_cols
-    ) |>
-    # merge_cols can be either length 1 or 2 depending on matching by rsid or CHR-POS
-    dplyr::mutate(no_dbsnp_entry = dplyr::if_else(is.na(REF_38), TRUE, FALSE))
+  n <- nrow(tbl)
+  idx <- rep(NA_integer_, n)
+  if (nrow(dbsnp) > 0L) {
+    dt_ref <- data.table::as.data.table(dbsnp)
+    ref_ok <- Reduce(`&`, lapply(merge_cols, \(col) !is.na(dt_ref[[col]])))
+    dt_ref <- dt_ref[ref_ok]
+    if (nrow(dt_ref) > 0L) {
+      in_ok <- Reduce(`&`, lapply(merge_cols, \(col) !is.na(tbl[[col]])))
+      if (any(in_ok)) {
+        in_idx <- which(in_ok)
+        query <- data.table::as.data.table(tbl[in_idx, merge_cols, drop = FALSE])
+        idx[in_idx] <- dt_ref[query, on = merge_cols, mult = "first", which = TRUE]
+      }
+    }
+  } else {
+    dt_ref <- data.table::as.data.table(dbsnp)
+  }
 
+  if (repair == "rsid") {
+    tbl[[other_pos_col]] <- dt_ref[[other_pos_col]][idx]
+    tbl$RSID <- dt_ref[["RSID"]][idx]
+  } else {
+    tbl$CHR <- dt_ref[["CHR"]][idx]
+    tbl$POS_37 <- dt_ref[["POS_37"]][idx]
+    tbl$POS_38 <- dt_ref[["POS_38"]][idx]
+  }
+  tbl$REF_37 <- dt_ref[["REF_37"]][idx]
+  tbl$REF_38 <- dt_ref[["REF_38"]][idx]
 
+  no_entry <- is.na(idx)
+  tbl$no_dbsnp_entry <- no_entry
 
-
-  flags <- check_incompat_alleles(tbl, dbsnp_df = dbsnp, build = build)
+  ref_col <- paste0("REF_", build)
+  allele_res <- match_alleles_to_dbsnp(
+    ea = tbl$EffectAllele,
+    oa = tbl$OtherAllele,
+    ref = dt_ref[[ref_col]][idx],
+    alt = dt_ref[[alt_col]][idx],
+    no_entry = no_entry
+  )
 
   # Flip non-palindromic reverse-strand alleles to forward strand so downstream
   # EAF matching and reference alignment work consistently.
-  if (any(flags$strand_flipped)) {
-    is_flipped <- tbl$rowid %in% flags$rowid[flags$strand_flipped]
-    flipped_sub <- strand_flip(tbl[is_flipped, , drop = FALSE])
-    tbl$EffectAllele[is_flipped] <- flipped_sub$EffectAllele
-    tbl$OtherAllele[is_flipped] <- flipped_sub$OtherAllele
+  if (any(allele_res$strand_flipped)) {
+    comp <- c(A = "T", T = "A", G = "C", C = "G")
+    is_flipped <- allele_res$strand_flipped
+    tbl$EffectAllele[is_flipped] <- unname(comp[tbl$EffectAllele[is_flipped]])
+    tbl$OtherAllele[is_flipped] <- unname(comp[tbl$OtherAllele[is_flipped]])
   }
 
-  # merge in flag
-  dplyr::left_join(tbl, dplyr::select(flags, dplyr::all_of(c("rowid", "incompat_alleles"))), by = "rowid")
-
+  tbl$incompat_alleles <- allele_res$incompat_alleles
+  tbl
 }
 
 
 check_incompat_alleles <- function(tbl, dbsnp_df, build = c("37", "38")) {
-
   build <- rlang::arg_match(build)
   req_cols1 <- c("rowid", "EffectAllele", "OtherAllele", "RSID")
   stopifnot("Missing mandatory columns from tbl" = all(req_cols1 %in% colnames(tbl)))
-  req_cols <- c("RSID", "CHR","POS_37","POS_38", "REF_38", "REF_37", "ALT_37", "ALT_38")
+  ref_col <- paste0("REF_", build)
+  alt_col <- paste0("ALT_", build)
+  req_cols <- c("RSID", ref_col, alt_col)
   stopifnot("Missing mandatory columns from dbsnp_df" = all(req_cols %in% colnames(dbsnp_df)))
 
-  if(build == "37") {
-    dbsnp_cols <- c("CHR", "POS" = "POS_37", "RSID", "ref_allele" = "REF_37", "alt_alleles" = "ALT_37")
-  } else {
-    dbsnp_cols <- c("CHR", "POS" = "POS_38", "RSID", "ref_allele" = "REF_38", "alt_alleles" = "ALT_38")
-  }
-
-
-  # correct cols
-  tbl <- dplyr::select(tbl, dplyr::all_of(c("rowid", "RSID", "EffectAllele", "OtherAllele")))
-
-  # handle multi-allelics
-  dbsnp_df <- dplyr::select(dbsnp_df, dplyr::all_of(dbsnp_cols)) |>
-    # multi-allelic SNPs into separate rows
-    tidyr::separate_longer_delim(alt_alleles, delim =",")
-
-
-
-  # check that EffectAllele and OtherAllele is either REF/ALT, or ALT/REF
-  no_strand_flip <- flag_incompat_alleles(tbl, dbsnp_df)
-  failed <- dplyr::anti_join(tbl, no_strand_flip, by = "rowid")
-  strand_flipped_rows <- flag_incompat_alleles(strand_flip(failed), dbsnp_df)
-  flipped_ids <- unique(strand_flipped_rows$rowid)
-  matched_ids <- unique(c(no_strand_flip$rowid, flipped_ids))
-
-  cli::cli_alert_info(
-    "{length(flipped_ids)} rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping"
+  idx <- match(tbl$RSID, dbsnp_df$RSID)
+  no_entry <- is.na(tbl$RSID) | is.na(idx)
+  allele_res <- match_alleles_to_dbsnp(
+    ea = tbl$EffectAllele,
+    oa = tbl$OtherAllele,
+    ref = dbsnp_df[[ref_col]][idx],
+    alt = dbsnp_df[[alt_col]][idx],
+    no_entry = no_entry
   )
 
-  # finished ----------------------------------------------------------------
-  dplyr::mutate(
-    tbl,
-    incompat_alleles = !rowid %in% matched_ids,
-    strand_flipped = rowid %in% flipped_ids
-  ) |>
-    dplyr::select(dplyr::all_of(c("rowid", "incompat_alleles", "strand_flipped")))
-
-
-}
-
-# -------------------------------------------------------------------------
-
-
-flag_incompat_alleles <- function(tbl, dbsnp_df) {
-  # if input contains
-  dplyr::inner_join(tbl, dbsnp_df, by = "RSID", relationship = "many-to-many") |>
-    dplyr::mutate(
-      a1_is_ref = dplyr::if_else(EffectAllele == ref_allele & OtherAllele == alt_alleles, TRUE, FALSE),
-      a2_is_ref = dplyr::if_else(OtherAllele == ref_allele & EffectAllele == alt_alleles, TRUE, FALSE),
-    ) |>
-    dplyr::mutate(incompat_alleles = dplyr::if_else(a1_is_ref | a2_is_ref, FALSE, TRUE)) |>
-    dplyr::select(-a1_is_ref, -a2_is_ref, -ref_allele, -alt_alleles) |>
-    dplyr::filter(!incompat_alleles)
+  dplyr::tibble(
+    rowid = tbl$rowid,
+    incompat_alleles = allele_res$incompat_alleles,
+    strand_flipped = allele_res$strand_flipped
+  )
 }
 
 update_rsid <- function(tbl, filepath, dbsnp_path) {
@@ -261,63 +320,62 @@ update_rsid <- function(tbl, filepath, dbsnp_path) {
     return(tbl)
   }
 
-  tbl <- dplyr::mutate(
-    tbl,
-    RSID = trimws(as.character(RSID)),
-    RSID = dplyr::if_else(grepl("^rs", RSID, ignore.case = TRUE), tolower(RSID), RSID)
-  )
-  dset <- arrow::open_dataset(paste(
-    dbsnp_path,
-    "refsnp-merged/part-0.parquet",
-    sep = "/"
-  ))
-  updates <- dplyr::select(tbl, dplyr::all_of(c("rowid", "RSID"))) |>
-    dplyr::semi_join(dset, y = _, by = c("old_RSID" = "RSID")) |>
-    dplyr::collect()
-
-  rsid_info <-
-    dplyr::left_join(tbl, updates, by = c("RSID" = "old_RSID")) |>
-    dplyr::mutate(
-      new_RSID = dplyr::if_else(!is.na(RSID.y), RSID.y, RSID),
-      old_RSID = dplyr::if_else(!is.na(RSID.y), RSID, NA_character_)
-    ) |>
-    dplyr::select(rowid, RSID = new_RSID, old_RSID, -RSID.y)
-
-  tbl <- dplyr::inner_join(
-    dplyr::select(tbl, -RSID),
-    rsid_info,
-    by = "rowid"
-  ) |>
-    dplyr::select(-old_RSID)
-
-  updated_rows <- sum(!is.na(rsid_info$old_RSID))
-
-  if (updated_rows > 0) {
-    cli::cli_alert_success("{updated_rows} rows with updated RSID")
-    cli::cli_li("{.file {filepath}}")
-    arrow::write_parquet(dplyr::filter(rsid_info, !is.na(old_RSID)), filepath)
-  } else {
-    cli::cli_li("Found no RSIDs that has been merged")
+  rs <- trimws(as.character(tbl$RSID))
+  is_rs <- grepl("^rs", rs, ignore.case = TRUE)
+  if (any(is_rs)) {
+    rs[is_rs] <- tolower(rs[is_rs])
   }
+  tbl$RSID <- rs
+
+  dset <- arrow::open_dataset(file.path(dbsnp_path, "refsnp-merged", "part-0.parquet"))
+  rs_keys <- unique(rs[!is.na(rs) & is_rs])
+  updates <- if (length(rs_keys) > 0L) {
+    dset |>
+      dplyr::semi_join(arrow::arrow_table(old_RSID = rs_keys), by = "old_RSID") |>
+      dplyr::collect()
+  } else {
+    dplyr::tibble(old_RSID = character(), RSID = character())
+  }
+
+  if (nrow(updates) == 0L) {
+    cli::cli_li("Found no RSIDs that has been merged")
+    return(tbl)
+  }
+
+  m <- match(tbl$RSID, updates$old_RSID)
+  hit <- which(!is.na(m))
+  if (length(hit) == 0L) {
+    cli::cli_li("Found no RSIDs that has been merged")
+    return(tbl)
+  }
+
+  old_vals <- tbl$RSID[hit]
+  new_vals <- updates$RSID[m[hit]]
+  tbl$RSID[hit] <- new_vals
+
+  cli::cli_alert_success("{length(hit)} rows with updated RSID")
+  cli::cli_li("{.file {filepath}}")
+  arrow::write_parquet(
+    dplyr::tibble(rowid = tbl$rowid[hit], RSID = new_vals, old_RSID = old_vals),
+    filepath
+  )
 
   tbl
 }
 
 apply_dbsnp_filter <- function(tbl, filepaths) {
-  before_filters <- tbl
-  tbl <- dplyr::filter(tbl, !no_dbsnp_entry & !incompat_alleles) |>
-    dplyr::select(-dplyr::all_of(c("no_dbsnp_entry", "incompat_alleles")))
-
-  removed_no_dbsnp <- dplyr::anti_join(before_filters, tbl, by = "rowid")
-  if (nrow(removed_no_dbsnp) > 0) {
+  keep <- !tbl$no_dbsnp_entry & !tbl$incompat_alleles
+  if (!all(keep)) {
+    removed_no_dbsnp <- tbl[!keep, , drop = FALSE]
     cli::cli_alert_warning(
       "Removed {nrow(removed_no_dbsnp)} rows with no dbSNP entry or with incompat alleles"
     )
     cli::cli_inform("{.file {filepaths$removed_no_dbsnp}}")
     arrow::write_parquet(removed_no_dbsnp, filepaths$removed_no_dbsnp)
+    tbl <- tbl[keep, , drop = FALSE]
   }
 
-  tbl
+  dplyr::select(tbl, -dplyr::all_of(c("no_dbsnp_entry", "incompat_alleles")))
 }
 
 

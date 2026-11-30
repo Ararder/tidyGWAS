@@ -91,7 +91,7 @@ ancestry_comp <- function(tbl, dbsnp_path, min_cor = 0.4, sum_to_one=TRUE) {
   dplyr::tibble(
     est = round(res$solution, 7),
     ancestry = colnames(X0),
-    allele_freq_corr = drop(stats::cor(X0, freq)),
+    allele_freq_corr = drop(cors),
     cor_pred = cor_pred
   ) |>
     # dplyr::arrange(dplyr::desc(est))
@@ -116,52 +116,79 @@ ancestry_comp <- function(tbl, dbsnp_path, min_cor = 0.4, sum_to_one=TRUE) {
 
 
 format_anc_comp_data <- function(tbl, path) {
-  ref_data <- arrow::read_parquet(path)
-  pcs_names <- paste0("pc", seq(1:16))
+  ref_ds <- arrow::open_dataset(path)
+  n_ref <- nrow(ref_ds)
+  pcs_names <- paste0("pc", seq_len(16L))
+  correction <- c(
+    1, 1, 1, 1.008, 1.021, 1.034, 1.052, 1.074, 1.099,
+    1.123, 1.15, 1.195, 1.256, 1.321, 1.382, 1.443
+  )
+  freq_ref_names <- names(ref_ds)[4:24]
 
-
-  correction <- c(1, 1, 1, 1.008, 1.021, 1.034, 1.052, 1.074, 1.099,
-                  1.123, 1.15, 1.195, 1.256, 1.321, 1.382, 1.443)
-
-  freq_ref_names <- colnames(ref_data)[4:24]
-
-
-  # -------------------------------------------------------------------------
-  # first filter, remove NA's
-
-  snps <- dplyr::select(tbl, dplyr::all_of(c("RSID", "EffectAllele", "OtherAllele", "EAF"))) |>
-    tidyr::drop_na()
+  snps <- data.table::data.table(
+    RSID = as.character(tbl$RSID),
+    EffectAllele = as.character(tbl$EffectAllele),
+    OtherAllele = as.character(tbl$OtherAllele),
+    EAF = as.double(tbl$EAF)
+  )
+  keep_non_na <- !is.na(snps[["RSID"]]) & !is.na(snps[["EffectAllele"]]) &
+    !is.na(snps[["OtherAllele"]]) & !is.na(snps[["EAF"]])
+  snps <- snps[keep_non_na]
   cli::cli_alert_info("dropped {nrow(tbl) - nrow(snps)} rows with missing values.")
 
+  if (nrow(snps) == 0L) {
+    cli::cli_alert_success(
+      "Started with 0 variants in GWAS data and {n_ref} in reference data, found 0 matching variants."
+    )
+    cli::cli_alert_info("0 variants were reversed to match effect allele frequency, 0 were kept as is.")
+    return(list(
+      gwas_freq = numeric(),
+      ref_freq = matrix(numeric(), nrow = 0L, ncol = length(freq_ref_names)),
+      projections = matrix(numeric(), nrow = 0L, ncol = length(pcs_names)),
+      correction = correction
+    ))
+  }
 
+  ref_matched <- ref_ds |>
+    dplyr::semi_join(arrow::arrow_table(RSID = snps[["RSID"]]), by = "RSID") |>
+    dplyr::collect() |>
+    data.table::as.data.table()
 
-  # -------------------------------------------------------------------------
-  # second filter, intersection of variants
-
-  one <- dplyr::inner_join(snps, ref_data, by = c("RSID", "EffectAllele", "OtherAllele")) |> dplyr::collect()
-  two <- dplyr::inner_join(
-    snps,
-    ref_data,
-    by = c("RSID", "EffectAllele" = "OtherAllele", "OtherAllele" = "EffectAllele")
-    ) |>
-    dplyr::mutate(EAF = 1-EAF)
-
-  merged <- dplyr::bind_rows(one,two)
+  if (nrow(ref_matched) == 0L) {
+    n_direct <- 0L
+    n_swapped <- 0L
+    ref_rows <- integer()
+    gwas_freq <- numeric()
+  } else {
+    ref_keys <- ref_matched[, c("RSID", "EffectAllele", "OtherAllele"), with = FALSE]
+    ref_keys[["ref_row"]] <- seq_len(nrow(ref_keys))
+    data.table::setnames(snps, c("EffectAllele", "OtherAllele"), c("EA_in", "OA_in"))
+    j <- ref_keys[snps, on = "RSID", nomatch = NULL]
+    direct <- j[["EA_in"]] == j[["EffectAllele"]] & j[["OA_in"]] == j[["OtherAllele"]]
+    swapped <- j[["EA_in"]] == j[["OtherAllele"]] & j[["OA_in"]] == j[["EffectAllele"]]
+    keep <- direct | swapped
+    n_direct <- sum(direct)
+    n_swapped <- sum(swapped)
+    ref_rows <- j[["ref_row"]][keep]
+    gwas_freq <- if (length(ref_rows) > 0L) {
+      ifelse(direct[keep], j[["EAF"]][keep], 1 - j[["EAF"]][keep])
+    } else {
+      numeric()
+    }
+  }
 
   cli::cli_alert_success(
-    "Started with {nrow(snps)} variants in GWAS data and {nrow(ref_data)} in reference data, found {nrow(merged)} matching variants."
-    )
+    "Started with {nrow(snps)} variants in GWAS data and {n_ref} in reference data, found {length(ref_rows)} matching variants."
+  )
   cli::cli_alert_info(
-    "{nrow(two)} variants were reversed to match effect allele frequency, {nrow(one)} were kept as is."
+    "{n_swapped} variants were reversed to match effect allele frequency, {n_direct} were kept as is."
   )
 
-  # return format
   list(
-    gwas_freq = merged$EAF,
-    ref_freq = dplyr::select(merged, dplyr::all_of(freq_ref_names)) |> as.matrix(),
-    projections = dplyr::select(merged, dplyr::all_of(pcs_names)) |> as.matrix(),
+    gwas_freq = gwas_freq,
+    ref_freq = as.matrix(ref_matched[ref_rows, freq_ref_names, with = FALSE]),
+    projections = as.matrix(ref_matched[ref_rows, pcs_names, with = FALSE]),
     correction = correction
   )
-
 }
 
