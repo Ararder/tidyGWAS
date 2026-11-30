@@ -109,7 +109,6 @@ run_apptainer() {
     --env "ARROW_NUM_THREADS=$TIDYGWAS_THREADS"
     --env "R_DATATABLE_NUM_THREADS=$TIDYGWAS_THREADS"
     --env "TIDYGWAS_THREADS=$TIDYGWAS_THREADS"
-    --env "LC_ALL=C.UTF-8"
     --env "LANG=C.UTF-8"
   )
 

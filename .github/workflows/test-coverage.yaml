@@ -26,6 +26,8 @@ jobs:
           extra-packages: |
             any::covr
             any::testthat
+            any::quadprog
+            any::Matrix
           needs: coverage
           dependencies: '"hard"'
 

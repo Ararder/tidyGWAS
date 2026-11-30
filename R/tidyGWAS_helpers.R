@@ -1,7 +1,9 @@
 utils::globalVariables(c("discrep_freq", "base_EAF"))
 
-remove_note <- function(x) {
-  R.utils::dataFrame()
+# R.utils is used implicitly by data.table::fread() to read .gz/.bz2 files;
+# referencing it here satisfies R CMD check (per R Packages 2e).
+ignore_unused_imports <- function() {
+  R.utils::isGzipped
 }
 
 identify_removed_rows <- function(finished, filepaths) {
@@ -46,34 +48,7 @@ identify_removed_rows <- function(finished, filepaths) {
   cli::cli_dl(vec)
 }
 
-explain_removed_rows <- function(filepaths) {
-  possible_reasons <- stringr::str_subset(filepaths, "removed") |>
-    base::basename() |>
-    stringr::str_remove("removed_") |>
-    stringr::str_remove(".parquet")
 
-  if (reason == "missing_alleles") {
-    cli::cli_inform("Missing values in `EffectAllele` or `OtherAllele`")
-  } else if (reason == "indels") {
-    cli::cli_inform(
-      "`indel_strategy='keep'` was not set resulting in indels being removed."
-    )
-  } else if (reason == "validate_indels") {
-    cli::cli_inform(
-      "Failed column validation, within the subset of rows detected as indels"
-    )
-  } else if (reason == "missing_critical") {
-    cli::cli_inform("Missing values in either `CHR` or `POS`, or `RSID`")
-  } else if (reason == "duplicates") {
-    cli::cli_inform("Identified as duplicated rows")
-  } else if (reason == "invalid_rsid") {
-    cli::cli_inform(
-      "Failed validation of RSID, and CHR and POS were not in the summary statistics"
-    )
-  } else if (reason == "validate_rsid_path") {
-    cli::cli_inform("Failed column validation, only RSID detected")
-  } else if (reason == "without_rsid") {}
-}
 
 
 write_finished_tidyGWAS <- function(
@@ -358,7 +333,7 @@ select_correct_columns <- function(tbl) {
       "Found CaseN and ControlN, and no effective N:
                         Calculating EffectiveN by {.code EffectiveN = 4 / (1 / ControlN + 1 / CaseN)}"
     )
-    round(tbl$EffectiveN <- 4 / (1 / tbl$ControlN + 1 / tbl$CaseN))
+    tbl$EffectiveN <- round(4 / (1 / tbl$ControlN + 1 / tbl$CaseN))
   }
 
   if (
@@ -450,27 +425,4 @@ add_freq_diff_flag <- function(main, flag_discrep_freq, dbsnp_path) {
   final
 }
 
-#' #' Save the filepath for the dbSNP reference data
-#' #'
-#' #' @param dbsnp_path filepath to dbSNP
-#' #'
-#' #' @returns NULL
-#' #' @export
-#' #'
-#' #' @examples \dontrun{
-#' #' set_default_dbsnp_path("data/local/dbSNP155")
-#' #' }
-#' set_default_dbsnp_path <- function(dbsnp_path) {
-#'   rlang::is_scalar_character(dbsnp_path) || cli::cli_abort("dbsnp_path must be a character string.")
-#'   file.exists(dbsnp_path) || cli::cli_abort("dbsnp_path must be a valid file path.")
-#'
-#'   target <- file.path(Sys.getenv("HOME"), ".config", "dbSNP155")
-#'
-#'   if(!file.exists(dirname(target))) dir.create(dirname(target))
-#'
-#'   file.symlink(from = path.expand(dbsnp_path), to = target)
-#'   cli::cli_alert_success(
-#'     "Set dbSNP155 path to {.file {dbsnp_path}}.
-#'     You can change this by running {.code set_default_dbsnp_path()} again."
-#'   )
-#' }
+

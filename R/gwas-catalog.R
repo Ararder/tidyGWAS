@@ -19,11 +19,6 @@ from_gwas_catalog <- function(study_id, quiet = FALSE) {
       "study_id: {.arg {study_id}} must be a single character string"
     )
 
-  # check_sumstats_avail(study_id) ||
-  #   cli::cli_abort(
-  #     "Full summary statistics for {study_id} must be available in GWAS catalog"
-  #   )
-
   workdir <- fs::dir_create(fs::path(tempdir(), study_id))
   base_url <- get_study_id_url(study_id)
 
@@ -80,23 +75,6 @@ scrape_dir <- function(url, pattern = "\\.(gz|tsv|yaml|tbi|log|txt)$") {
   }
 files
 }
-
-check_sumstats_avail <- function(
-  study_id,
-  server = "https://www.ebi.ac.uk/gwas/rest/api"
-) {
-  resp <- httr::GET(
-    paste0(server, "/studies/", study_id),
-    httr::accept("application/json")
-  )
-  httr::stop_for_status(resp)
-  jsonlite::fromJSON(httr::content(
-    resp,
-    "text",
-    encoding = "UTF-8"
-  ))$fullPvalueSet
-}
-
 
 get_study_id_url <- function(study_id) {
   root <- "https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/"

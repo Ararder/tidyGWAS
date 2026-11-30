@@ -3,20 +3,6 @@ utils::globalVariables(c("variant.chromosome", "variant.position",
                         "study.traitFromSource", "study.id", "study.diseases",
                         "locus.rows", "l2GPredictions.rows", "locusSize.count",
                         "pValueMantissa", "pValueExponent"))
-remove_cols <- c(
-  "studyLocusId",
-  "finemappingMethod",
-  "confidence",
-  "study.diseases",
-  "locus.rows",
-  "l2GPredictions.rows",
-  "locusSize.count",
-  "variant.id",
-  "pValueMantissa",
-  "pValueExponent"
-)
-
-
 #' Query Open targets for all credible sets containing the variant
 #'
 #' @param variant_id in the open targets format chr_pos_ref_alt: 5_100_101_A_C
@@ -64,17 +50,35 @@ get_open_targets_cs <- function(
   if (total > page_size) {
     extra_pages <- seq(page_size, total - 1L, by = page_size) / page_size
     for (i in extra_pages) {
-      pg <- fetch_page(i)
+      pg <- fetch_page(
+        variant_id = variant_id,
+        page_size = page_size,
+        page_index = i,
+        api_url = api_url
+      )
       rows <- c(rows, pg$variant$gwasCredibleSets$rows)
     }
   }
+
+  drop_cols <- c(
+    "studyLocusId",
+    "finemappingMethod",
+    "confidence",
+    "study.diseases",
+    "locus.rows",
+    "l2GPredictions.rows",
+    "locusSize.count",
+    "variant.id",
+    "pValueMantissa",
+    "pValueExponent"
+  )
 
   # ---- tidy up --------------------------------------------------------------
   rows |>
     dplyr::as_tibble() |>
     dplyr::mutate(P = pValueMantissa * 10^pValueExponent) |>
     dplyr::select(
-      -dplyr::any_of(remove_cols)
+      -dplyr::any_of(drop_cols)
     ) |>
     dplyr::relocate(
       CHR = variant.chromosome,
