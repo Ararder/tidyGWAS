@@ -1,0 +1,31 @@
+test_that("write_finished_tidyGWAS() round-trips hivestyle, parquet, and csv outputs", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn_tbl <- make_synthetic_sumstat("37")
+
+  for (fmt in c("hivestyle", "parquet", "csv")) {
+    out_dir <- file.path(withr::local_tempdir(), paste0("run_", fmt))
+    res <- tidyGWAS(syn_tbl, dbsnp_path = syn_dbsnp, output_dir = out_dir, output_format = fmt)
+
+    disk <- if (fmt == "hivestyle") {
+      arrow::open_dataset(file.path(out_dir, "tidyGWAS_hivestyle")) |> dplyr::collect()
+    } else if (fmt == "parquet") {
+      arrow::read_parquet(file.path(out_dir, "tidyGWAS_cleaned.parquet"))
+    } else {
+      data.table::fread(file.path(out_dir, "tidyGWAS_cleaned.csv")) |> dplyr::as_tibble()
+    }
+
+    expect_identical(nrow(disk), nrow(res))
+    expect_setequal(disk$RSID, res$RSID)
+    expect_setequal(colnames(disk), colnames(res))
+  }
+})
+
+test_that("setup_pipeline_paths() creates expected directory layout and rejects existing output_dir", {
+  out_dir <- file.path(withr::local_tempdir(), "pipe")
+  fp <- setup_pipeline_paths(out_dir)
+
+  expect_true(dir.exists(fp$base))
+  expect_true(dir.exists(file.path(fp$base, "pipeline_info")))
+  expect_true(dir.exists(file.path(fp$base, "raw")))
+  expect_error(setup_pipeline_paths(out_dir), "already exists")
+})

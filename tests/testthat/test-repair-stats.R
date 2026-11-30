@@ -152,3 +152,61 @@ test_that("repair_stats() warns instead of silently skipping when impute_freq is
   )
   expect_equal(res$EAF, syn$EAF)
 })
+
+test_that("add_freq_diff_flag() flags discrepant variants accurately across reference populations", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn_tbl <- make_synthetic_sumstat("37") |>
+    # Introduce a clear >= 0.2 discrepancy on rs1000001 (true EUR EAF = 0.25 -> set to 0.70)
+    dplyr::mutate(EAF = dplyr::if_else(RSID == "rs1000001", 0.70, EAF))
+
+  out_dir <- file.path(withr::local_tempdir(), "run")
+  res <- tidyGWAS(syn_tbl, dbsnp_path = syn_dbsnp, flag_discrep_freq = "EUR", output_dir = out_dir)
+  res_ord <- res[match(syn_tbl$RSID, res$RSID), ]
+
+  expect_identical(res_ord$discrep_freq, c(TRUE, FALSE, FALSE, FALSE, FALSE))
+
+  base_res <- tidyGWAS(
+    make_synthetic_sumstat("37"),
+    dbsnp_path = syn_dbsnp,
+    output_dir = file.path(withr::local_tempdir(), "base")
+  )
+  for (pop in c("EUR", "AFR")) {
+    flagged <- add_freq_diff_flag(base_res, pop, dbsnp_path = syn_dbsnp)
+    expect_identical(nrow(flagged), nrow(base_res))
+    expect_type(flagged$discrep_freq, "logical")
+  }
+})
+
+test_that("add_freq_diff_flag() reports accurate counts when 0 variants are discrepant and preserves row count", {
+  syn_dbsnp <- make_synthetic_dbsnp(include_eaf_dup = TRUE)
+  # Include rs1000006 which is absent from EAF_REF_1KG -> discrep_freq = NA
+  syn_tbl <- dplyr::bind_rows(
+    make_synthetic_sumstat(build = "37"),
+    dplyr::tibble(
+      CHR = "1", POS = 600000L, RSID = "rs1000006",
+      EffectAllele = "T", OtherAllele = "C",
+      B = 0.01, SE = 0.01, P = 0.32, EAF = 0.20, N = 50000L
+    )
+  )
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  msgs <- character()
+  res <- withCallingHandlers(
+    tidyGWAS(
+      tbl = syn_tbl,
+      dbsnp_path = syn_dbsnp,
+      flag_discrep_freq = "EUR",
+      output_dir = out_dir
+    ),
+    message = \(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+
+  expect_identical(nrow(res), 6L)
+  expect_identical(sum(res$discrep_freq, na.rm = TRUE), 0L)
+  expect_identical(sum(is.na(res$discrep_freq)), 1L)
+  expect_true(any(grepl("Matched 5/6", msgs, fixed = TRUE)))
+  expect_true(any(grepl("\\(0\\) variants with absolute allele frequency difference", msgs)))
+})

@@ -2,6 +2,22 @@
 
 
 
+snp_cols <- c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "rowid")
+info_cols <- c("INFO", "N", "CaseN", "ControlN", "EffectiveN", "EAF")
+stats_cols <- c("B", "Z", "OR", "P", "SE", info_cols)
+valid_column_names <- c(snp_cols, stats_cols)
+
+tidyGWAS_new_columns <- c(
+  "POS_38",
+  "POS_37",
+  "REF_38",
+  "REF_37",
+  "indel",
+  "multi_allelic",
+  "discrep_freq",
+  "rowid"
+)
+
 formats <- list(
   tidyGWAS = list(
     CHR = "CHR",

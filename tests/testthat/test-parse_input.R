@@ -58,3 +58,32 @@ test_that("is_gwas_catalog() and is_url() classify input strings accurately", {
     c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)
   )
 })
+
+test_that("select_correct_columns() keeps valid columns, drops invalid/all-NA, and requires coordinate + allele keys", {
+  munged <- select_correct_columns(test_sumstat)
+  expect_true(all(colnames(test_sumstat) %in% colnames(munged)))
+
+  # Invalid columns removed; missing required keys aborts
+  expect_error(
+    purrr::set_names(test_sumstat, paste0("col_", seq_along(test_sumstat))) |>
+      select_correct_columns(),
+    "CHR and POS or RSID"
+  )
+
+  # All-NA optional column is dropped without losing rows
+  tmp <- dplyr::mutate(test_sumstat, EAF = NA_real_)
+  res_na <- select_correct_columns(tmp)
+  expect_identical(nrow(res_na), nrow(test_sumstat))
+  expect_false("EAF" %in% colnames(res_na))
+
+  # Only CHR without POS or RSID aborts
+  expect_error(
+    select_correct_columns(dplyr::select(test_sumstat, CHR, EffectAllele, OtherAllele)),
+    "CHR and POS or RSID"
+  )
+})
+
+test_that("parse_input() validates invalid inputs", {
+  expect_error(parse_input("nonexistent_file_path"))
+  expect_error(parse_input())
+})

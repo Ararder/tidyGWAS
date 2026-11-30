@@ -119,3 +119,150 @@ prevent_err <- function(delim) {
   return(NULL)
 }
 
+# Part 1: column standardization & extra-column extraction --------------------
+
+prepare_input_columns <- function(
+    tbl,
+    column_names = NULL,
+    keep_columns = FALSE,
+    CaseN = NULL,
+    ControlN = NULL,
+    N = NULL
+) {
+  if (!is.null(CaseN)) tbl <- dplyr::mutate(tbl, CaseN = {{ CaseN }})
+  if (!is.null(ControlN)) tbl <- dplyr::mutate(tbl, ControlN = {{ ControlN }})
+  if (!is.null(N)) tbl <- dplyr::mutate(tbl, N = {{ N }})
+
+  if (is.null(column_names)) {
+    tbl <- guess_names(tbl)
+  } else {
+    check_columns(column_names, tbl)
+    tbl <- dplyr::rename(tbl, !!!column_names)
+    tbl <- guess_names(tbl)
+  }
+
+  extra_columns <- character()
+  extra_tbl <- NULL
+  if (keep_columns) {
+    extra_columns <- setdiff(colnames(tbl), valid_column_names)
+  }
+
+  tbl <- validate_keep_columns(tbl, extra_columns)
+
+  if (keep_columns && length(extra_columns) > 0L) {
+    cli::cli_alert_info(
+      "Keeping {length(extra_columns)} extra column(s): {.val {extra_columns}}"
+    )
+    extra_tbl <- dplyr::select(tbl, rowid, dplyr::all_of(extra_columns))
+  }
+
+  tbl <- select_correct_columns(tbl)
+
+  list(tbl = tbl, extra_tbl = extra_tbl, extra_columns = extra_columns)
+}
+
+validate_keep_columns <- function(tbl, extra_columns = character()) {
+  if (!"rowid" %in% colnames(tbl)) {
+    cli::cli_abort("The input must contain a {.field rowid} column.")
+  }
+
+  if (anyNA(tbl$rowid)) {
+    cli::cli_abort("The {.field rowid} column cannot contain missing values.")
+  }
+
+  if (anyDuplicated(tbl$rowid)) {
+    cli::cli_abort("The {.field rowid} column must contain unique values.")
+  }
+
+  collisions <- intersect(extra_columns, tidyGWAS_new_columns)
+  if (length(collisions) > 0) {
+    cli::cli_abort(
+      "Cannot keep column(s) {.val {collisions}} because tidyGWAS reserves these output column names."
+    )
+  }
+
+  tbl
+}
+
+select_correct_columns <- function(tbl) {
+  cli::cli_h3("Checking that columns follow tidyGWAS format")
+  cli::cli_alert_success(
+    "The following columns are used for further steps: {.emph {colnames(tbl)[colnames(tbl) %in% valid_column_names]}}"
+  )
+
+  n_invalid_cols <- length(
+    colnames(tbl)[!colnames(tbl) %in% valid_column_names] > 0
+  )
+  if (n_invalid_cols) {
+    cli::cli_alert_danger(
+      "{.strong Removed columns:  {colnames(tbl)[!colnames(tbl) %in% valid_column_names]}}"
+    )
+  }
+  tbl <- dplyr::select(tbl, dplyr::any_of(valid_column_names))
+
+  cli::cli_h3("Checking for columns with all NA")
+  na_cols <- colnames(tbl)[colSums(is.na(tbl)) == nrow(tbl)]
+  tbl <- dplyr::select(tbl, -dplyr::all_of(na_cols))
+
+  if (length(na_cols) > 0) {
+    cli::cli_alert_danger(
+      "The following columns were removed as they contained only NA's:
+                         {.emph {na_cols}}"
+    )
+  } else {
+    cli::cli_alert_success("Found no columns with all NA")
+  }
+
+  no_chr_pos <- !all(c("CHR", "POS") %in% colnames(tbl))
+  missing_rsid <- !"RSID" %in% colnames(tbl)
+  if (no_chr_pos & missing_rsid) {
+    stop("Either CHR and POS or RSID are required columns")
+  }
+  if (!all(c("EffectAllele", "OtherAllele") %in% colnames(tbl))) {
+    stop("EffectAllele and OtherAllele are required columns")
+  }
+
+  # handle B/OR -------------------------------------------------------------
+  if ("OR" %in% colnames(tbl) & !"B" %in% colnames(tbl)) {
+    cli::cli_alert_info(
+      "Found OR but not BETA. converting to B using {.code base::log(OR)}"
+    )
+    tbl <- dplyr::mutate(tbl, B = log(OR)) |>
+      dplyr::select(-OR)
+  }
+
+  if ("OR" %in% colnames(tbl) & "B" %in% colnames(tbl)) {
+    cli::cli_alert_info("found OR and B, removing OR")
+    tbl <- dplyr::select(tbl, -OR)
+  }
+
+  # handle N ----------------------------------------------------------------
+  if (
+    all(c("CaseN", "ControlN") %in% colnames(tbl)) &
+      !"EffectiveN" %in% colnames(tbl)
+  ) {
+    cli::cli_alert_info(
+      "Found CaseN and ControlN, and no effective N:
+                        Calculating EffectiveN by {.code EffectiveN = 4 / (1 / ControlN + 1 / CaseN)}"
+    )
+    tbl$EffectiveN <- round(4 / (1 / tbl$ControlN + 1 / tbl$CaseN))
+  }
+
+  if (
+    all(c("CaseN", "ControlN") %in% colnames(tbl)) & !"N" %in% colnames(tbl)
+  ) {
+    cli::cli_alert_info(
+      "Found CaseN and ControlN, Calculating N by {.code N = ControlN + CaseN}"
+    )
+    tbl$N <- tbl$CaseN + tbl$ControlN
+  }
+
+  if (!"N" %in% colnames(tbl)) {
+    cli::cli_alert_danger(
+      "Found no N column. It is highly recommended to supply a value for N, as many downstream GWAS applications rely on this information"
+    )
+  }
+
+  tbl
+}
+

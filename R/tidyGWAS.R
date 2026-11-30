@@ -1,21 +1,10 @@
 utils::globalVariables(c(
   "chr_pos", "n", "n_chr_pos", "dup_rsid",
-  ".data", "invalid_rsid",  "new_rsid",
+  ".data", "invalid_rsid", "new_rsid",
   "has_rsid", "head", "CHR_37", "POS_37",
-   "reason", "filter_callback", "no_dbsnp_entry", "logfile",
-  "alt_allele"))
-
-snp_cols <- c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "rowid")
-info_cols <- c("INFO", "N", "CaseN", "ControlN","EffectiveN", "EAF")
-stats_cols <- c("B", "Z", "OR", "P", "SE", info_cols)
-valid_column_names <- c(snp_cols, stats_cols)
-
-
-# -------------------------------------------------------------------------
-# -------------------------------------------------------------------------
-
-
-
+  "reason", "filter_callback", "no_dbsnp_entry", "logfile",
+  "alt_allele"
+))
 
 #' Execute validation and quality control of GWAS summmary statistics
 #'
@@ -77,7 +66,6 @@ valid_column_names <- c(snp_cols, stats_cols)
 #'
 #' @return a [dplyr::tibble()]
 #'
-#'
 #' @export
 #'
 #' @examples \dontrun{
@@ -91,7 +79,7 @@ tidyGWAS <- function(
     dbsnp_path,
     ...,
     column_names = NULL,
-    output_format = c("hivestyle","parquet", "csv"),
+    output_format = c("hivestyle", "parquet", "csv"),
     output_dir = tempfile(),
     CaseN = NULL,
     ControlN = NULL,
@@ -103,383 +91,164 @@ tidyGWAS <- function(
     min_EAF = NULL,
     flag_discrep_freq = c("None", "EUR", "AMR", "AFR", "SAS", "EAS"),
     allow_duplications = FALSE,
-    build = c("NA","37", "38"),
+    build = c("NA", "37", "38"),
     default_build = c("37", "38"),
-    indel_strategy = c("keep","qc","remove"),
+    indel_strategy = c("keep", "qc", "remove"),
     convert_p = 2.225074e-308,
     repair_cols = TRUE,
     keep_columns = FALSE,
     logfile = FALSE
-    ) {
-
-
-
-  # parse arguments ---------------------------------------------------------
+) {
   rlang::check_required(tbl)
-  (rlang::is_scalar_character(tbl) | "data.frame" %in% class(tbl)) || cli::cli_abort(
-    "tbl must be a character vector with length 1, or a data.frame"
-  )
-
-
   rlang::check_required(dbsnp_path)
-  rlang::is_scalar_character(dbsnp_path) || cli::cli_abort("dbsnp_path must be a single character string")
-  file.exists(dbsnp_path) || cli::cli_abort("The dbsnp_path provided does not exist")
-
-
-  if(!is.null(CaseN)) stopifnot(rlang::is_scalar_integerish(CaseN))
-  if(!is.null(ControlN))  stopifnot(rlang::is_scalar_integerish(ControlN))
-  if(!is.null(N)) stopifnot(rlang::is_scalar_integerish(N))
-  rlang::is_scalar_logical(est_ancestry) || cli::cli_abort("est_ancestry must be one of `TRUE` or `FALSE")
+  output_format <- rlang::arg_match(output_format)
   impute_freq <- rlang::arg_match(impute_freq)
   flag_discrep_freq <- rlang::arg_match(flag_discrep_freq)
-  if(!is.null(impute_freq_file) & impute_freq != "None")  {
-    cli::cli_abort(
-      "If `impute_freq_file` is provided, `impute_freq` must be `None`.
-      Impute_freq is used to add allele frequency from the provided 1000kg reference files.
-      impute_freq_file is used to pass a custom file - Using both are imcompatible."
-    )
-  }
-  if(!is.null(impute_freq_file)) stopifnot(rlang::is_scalar_character(impute_freq_file) && file.exists(impute_freq_file))
-
-
-  if(!is.null(min_EAF)) {
-    rlang::is_scalar_double(min_EAF) || rlang::abort("min_EAF must be a single value of type double")
-    if(min_EAF <= 0 | min_EAF >= 0.5) rlang::abort("min_EAF must be a double in the range 0 <= min_EAF <= 0.5")
-
-  }
-  stopifnot(rlang::is_scalar_double(convert_p))
-  stopifnot(rlang::is_bool(repair_cols))
-  stopifnot(rlang::is_bool(keep_columns))
-  stopifnot(rlang::is_bool(allow_duplications))
-  stopifnot("logfile can only be TRUE or FALSE" = rlang::is_bool(logfile))
-  stopifnot("The `output_dir` specified already exists" = !dir.exists(output_dir))
-  output_format <-  rlang::arg_match(output_format)
-  build <-          rlang::arg_match(build)
+  build <- rlang::arg_match(build)
   default_build <- rlang::arg_match(default_build)
   indel_strategy <- rlang::arg_match(indel_strategy)
 
+  validate_tidyGWAS_args(
+    tbl = tbl, dbsnp_path = dbsnp_path,
+    output_dir = output_dir,
+    CaseN = CaseN, ControlN = ControlN, N = N,
+    est_ancestry = est_ancestry, impute_freq = impute_freq,
+    impute_freq_file = impute_freq_file, min_EAF = min_EAF,
+    allow_duplications = allow_duplications,
+    convert_p = convert_p,
+    repair_cols = repair_cols, keep_columns = keep_columns,
+    logfile = logfile
+  )
 
-  # -------------------------------------------------------------------------
-
-
-  # welcome message ----------------------------------------------------------
-  start_time <- Sys.time()
-
-  # check input data.frame --------------------------------------------------
+  # Part 1: Input parse & column standardization ------------------------------
   cli::cli_inform("Parsing input summary statistics...")
-  tbl <- parse_input(tbl, ...)
-  filename <- tbl$filename
-  md5 <- tbl$md5
-  # has to be last, overwriting tbl here
-  tbl <- tbl$tbl
-
+  parsed <- parse_input(tbl, ...)
+  tbl <- parsed$tbl
   rows_start <- nrow(tbl)
-  filepaths <- setup_pipeline_paths(output_dir, filename)
+  filepaths <- setup_pipeline_paths(output_dir, parsed$filename)
 
-  # setup logging -----------------------------------------------------------
-  if(isTRUE(logfile)) {
+  if (isTRUE(logfile)) {
     cli::cli_alert_info("Output is redirected to logfile: {.file {filepaths$logfile}}")
     withr::local_message_sink(filepaths$logfile)
     withr::local_output_sink(filepaths$logfile)
   }
-  # welcome message ----------------------------------------------------------
+
   start_time <- Sys.time()
   cli::cli_h1("Running {.pkg tidyGWAS {packageVersion('tidyGWAS')}}")
   cli::cli_inform("Starting at {start_time}")
   cli::cli_inform("with {rows_start} rows in input data.frame")
   cli::cli_alert_info("Saving output in folder: {.file {filepaths$base}}")
 
-  # The sumstats are saved without any edits, to not loose information
-  arrow::write_parquet(tbl,  filepaths$raw_sumstats)
+  arrow::write_parquet(tbl, filepaths$raw_sumstats)
 
+  prep <- prepare_input_columns(
+    tbl = tbl,
+    column_names = column_names,
+    keep_columns = keep_columns,
+    CaseN = CaseN,
+    ControlN = ControlN,
+    N = N
+  )
+  tbl <- prep$tbl
 
-  # start of pipeline ----------------------------------------------------------
-  if(!is.null(CaseN)) tbl <- dplyr::mutate(tbl, CaseN =  {{ CaseN }})
-  if(!is.null(ControlN)) tbl <- dplyr::mutate(tbl, ControlN =  {{ ControlN }})
-  if(!is.null(N)) tbl <- dplyr::mutate(tbl, N = {{ N }})
+  # Part 2: Filter, validate, align to dbSNP, and repair stats ----------------
+  tbl <- filter_min_eaf(tbl, min_EAF, filepaths)
 
-  # 0) formatting --------------------------------------------------------------
-  if(is.null(column_names)) {
-    tbl <- guess_names(tbl)
-
-  } else {
-    check_columns(column_names, tbl)
-    tbl <- dplyr::rename(tbl, !!!column_names)
-    tbl <- guess_names(tbl)
-  }
-
-  extra_columns <- character()
-  extra_tbl <- NULL
-  if (keep_columns) {
-    extra_columns <- setdiff(colnames(tbl), valid_column_names)
-  }
-
-  tbl <- validate_keep_columns(tbl, extra_columns)
-
-  if (keep_columns) {
-    if (length(extra_columns) > 0) {
-      cli::cli_alert_info(
-        "Keeping {length(extra_columns)} extra column(s): {.val {extra_columns}}"
-      )
-
-      extra_tbl <- dplyr::select(
-        tbl,
-        rowid,
-        dplyr::all_of(extra_columns)
-      )
-    }
-  }
-
-
-  tbl <- select_correct_columns(tbl)
-
-  if (!is.null(min_EAF)) {
-    "EAF" %in% colnames(tbl) || rlang::abort("EAF column is missing from the data.frame. Cannot prefilter on allele frequency without EAF")
-    cli::cli_inform("Filtering rows with EAF < {min_EAF}")
-    before_eaf <- tbl
-    tbl <- dplyr::filter(tbl, EAF >= min_EAF & EAF <= (1 - min_EAF))
-    removed_eaf <- dplyr::anti_join(before_eaf, tbl, by = "rowid")
-    if (nrow(removed_eaf) > 0L) {
-      arrow::write_parquet(removed_eaf, filepaths$removed_min_eaf)
-      cli::cli_alert_info("Removed {nrow(removed_eaf)} rows with EAF < {min_EAF}")
-      cli::cli_inform("{.file {filepaths$removed_min_eaf}}")
-    } else {
-      cli::cli_alert_info("Removed 0 rows with EAF < {min_EAF}")
-    }
-  }
-
-
-
-
-
-  # 1 Drop na -----------------------------------------------------------------
   cli::cli_h2("1) Scanning for rows with NA in critical columns")
-  if(all(c("RSID", "CHR", "POS") %in% colnames(tbl))) {
+  if (all(c("RSID", "CHR", "POS") %in% colnames(tbl))) {
     tbl$RSID <- NULL
-    columns <- c("CHR", "POS")
-  } else if("RSID" %in% colnames(tbl) & !all(c("CHR", "POS") %in% colnames(tbl))) {
-    columns <- c("RSID")
+    critical_cols <- c("CHR", "POS", "EffectAllele", "OtherAllele")
+  } else if ("RSID" %in% colnames(tbl) && !all(c("CHR", "POS") %in% colnames(tbl))) {
+    critical_cols <- c("RSID", "EffectAllele", "OtherAllele")
   } else {
-    columns <- c("CHR", "POS")
+    critical_cols <- c("CHR", "POS", "EffectAllele", "OtherAllele")
   }
-  columns <- c(columns, "EffectAllele", "OtherAllele")
+  tbl <- remove_rows_with_na(tbl, critical_cols, filepath = filepaths$removed_missing_critical)
 
-  tbl <- remove_rows_with_na(tbl, columns, filepath = filepaths$removed_missing_critical)
-
-
-
-  # 2) Remove duplicated SNPs --------------------------------------------------
-  if(allow_duplications) {
+  if (allow_duplications) {
     cli::cli_alert_warning("Skipping the check for duplicated variants, as `allow_duplications` is set to TRUE")
-
   } else {
     cli::cli_h2("2) Scanning for rows with duplications")
-    tbl <- remove_duplicates(tbl,columns = columns, filepath = filepaths$removed_duplicates)
-
+    tbl <- remove_duplicates(tbl, columns = critical_cols, filepath = filepaths$removed_duplicates)
   }
 
-  # 3) detect indels ----------------------------------------------------------
   cli::cli_h2("3) Scanning for indels")
-  tbl <- detect_indels(tbl, indel_strategy = indel_strategy, filepaths = filepaths, convert_p = convert_p, dbsnp_path = dbsnp_path)
+  indel_split <- detect_indels(
+    tbl,
+    indel_strategy = indel_strategy,
+    filepaths = filepaths,
+    convert_p = convert_p,
+    dbsnp_path = dbsnp_path
+  )
+  indels <- if (nrow(indel_split$indels) == 0L) NULL else indel_split$indels
+  tbl <- indel_split$main
 
-  indels <- tbl$indels
-  if(nrow(indels) == 0) indels <- NULL
-  tbl <- tbl[["main"]]
-
-
-  # MAP TO DBSNP ------------------------------------------------------------
-  # -------------------------------------------------------------------------
-  # -------------------------------------------------------------------------
   chr_pos_available <- all(c("CHR", "POS") %in% colnames(tbl))
-  if(chr_pos_available) {
-
-    # IF CHR and POS exists, we use that regardless of whether RSID is present
-    # -------------------------------------------------------------------------
-    cli::cli_h3("4) Validating columns")
-    main_callback <- make_callback(filepaths$removed_validate_chr_pos)
-    tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
-
-    cli::cli_h3("5) Adding RSID based on CHR:POS. Adding dbSNP based QC flags")
-    if(build == "NA") {
-      inferred_build <- infer_build(tbl, dbsnp_path = dbsnp_path)
-    } else {
-      inferred_build <- build
-    }
-
-    # -------------------------------------------------------------------------
-    main <- repair_ids(tbl, build = inferred_build, dbsnp_path = dbsnp_path)
-    main <- apply_dbsnp_filter(main, filepaths)
-
+  aligned <- if (chr_pos_available) {
+    process_chrpos_track(tbl, build = build, dbsnp_path = dbsnp_path, filepaths = filepaths, convert_p = convert_p)
   } else {
-
-    # no notion of build, as no CHR:POS
-    inferred_build <- default_build
-
-    # drop edge case of only CHR or only POS available
-    tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS")))
-
-    # update the RSID column
-    tbl <- update_rsid(tbl, dbsnp_path = dbsnp_path, filepath = filepaths$updated_rsid)
-
-    # check for CHR:POS in RSID column ----------------------------------------
-    tbl <- validate_rsid(tbl, filepath = filepaths$removed_invalid_rsid)
-    without_rsid <- tbl$without_rsid
-    tbl <- tbl$main
-
-    # validate columns --------------------------------------------------------
-
-    main <- NULL
-    if (nrow(tbl) > 0L) {
-      cli::cli_h3("4a) Validating columns with a valid RSID")
-      cli::cli_inform("Number of rows with valid RSID: {nrow(tbl)}")
-      main_callback <- make_callback(filepaths$removed_validate_rsid)
-      tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
-      if (nrow(tbl) > 0L) {
-        main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = default_build)
-      }
-    }
-
-    if (!is.null(without_rsid) && nrow(without_rsid) > 0L) {
-      cli::cli_h3("4b) Validating columns with CHR:POS in RSID column")
-      cli::cli_inform("Number of rows with CHR:POS in RSID column: {nrow(without_rsid)}")
-
-      without_rsid_callback <- make_callback(filepaths$removed_validate_rsid_without_rsid)
-      without_rsid <- validate_sumstat(without_rsid, filter_func = without_rsid_callback, convert_p = convert_p)
-      if (nrow(without_rsid) > 0L) {
-        without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = build)
-        main <- dplyr::bind_rows(main, without_rsid)
-      }
-    }
-
-    if (is.null(main)) {
-      main <- dplyr::tibble(
-        CHR = character(),
-        POS_38 = integer(),
-        POS_37 = integer(),
-        RSID = character(),
-        EffectAllele = character(),
-        OtherAllele = character(),
-        REF_37 = character(),
-        REF_38 = character(),
-        rowid = integer(),
-        no_dbsnp_entry = logical(),
-        incompat_alleles = logical()
-      )
-    }
-
-    main <- apply_dbsnp_filter(main, filepaths)
-
-    # -------------------------------------------------------------------------
-    # possible that rows coded as CHR:POS in the RSID column are actually
-    # duplications of the other columns, but we cannot detect that until now
-    if(allow_duplications) {
-      cli::cli_alert_warning(
-      "Skipping the check for duplicated variants.
-      This means that variants with CHR:POS in RSID columns are allowed to have the same RSID as existing RSIDs in the dataset.
-      Change this by setting `allow_duplications` to FALSE"
-      )
-    } else {
-      cli::cli_h3("6) Scanning for rows with duplications")
-      main <- remove_duplicates(
-        main,
-        columns = c("CHR" ,"POS_38", "EffectAllele","OtherAllele"),
-        filepath = filepaths$removed_duplications_chr_pos_in_rsid_col
-      )
-    }
-
-
-  }
-
-
-  # DBSNP MAPPING DONE ------------------------------------------------------
-  # -------------------------------------------------------------------------
-  # -------------------------------------------------------------------------
-
-
-
-
-  # merge back indels -------------------------------------------------------
-
-  if(!is.null(indels)) {
-    if("POS" %in% colnames(indels)) {
-      renamed_pos <- list("POS")
-      names(renamed_pos) <- paste0("POS", "_", inferred_build)
-      indels <- dplyr::rename(indels, !!!renamed_pos)
-    }
-
-    main <- dplyr::bind_rows(
-      dplyr::mutate(main, indel = FALSE),
-      dplyr::mutate(indels, indel = TRUE)
+    process_rsid_track(
+      tbl,
+      build = build,
+      default_build = default_build,
+      dbsnp_path = dbsnp_path,
+      filepaths = filepaths,
+      convert_p = convert_p,
+      allow_duplications = allow_duplications
     )
-  } else {
-    main$indel <- FALSE
   }
 
+  main <- merge_indels_and_flag_multiallelic(aligned$main, indels, aligned$inferred_build)
 
-  main <-
-    flag_duplicates(main, column = "rsid") |>
-    dplyr::rename(multi_allelic = dup_rsid)
-
-
-
-  # 6) repair missing statistics columns ------------------------------------
-
-  if(repair_cols) {
-
+  if (repair_cols) {
     cli::cli_h2("6) Repairing missings statistics columns if possible")
-    main <- repair_stats(main,dbsnp_path = dbsnp_path, impute_freq = impute_freq, impute_freq_file = impute_freq_file, impute_n = impute_n)
-
+    main <- repair_stats(
+      main,
+      dbsnp_path = dbsnp_path,
+      impute_freq = impute_freq,
+      impute_freq_file = impute_freq_file,
+      impute_n = impute_n
+    )
   }
 
-  if(est_ancestry) {
+  # Part 3 (optional): Downstream QC / ancestry + Output ----------------------
+  if (est_ancestry) {
     cli::cli_h2("Estimating ancestry composition")
     anc_res <- ancestry_comp(main, dbsnp_path)
-    data.table::fwrite(anc_res, fs::path(filepaths$base, "ancestry_estimates.tsv"), sep ="\t")
-    cli::cli_inform(("printing top five ancestries"))
-    cli::cat_print(head(anc_res),)
+    data.table::fwrite(anc_res, fs::path(filepaths$base, "ancestry_estimates.tsv"), sep = "\t")
+    cli::cli_inform("printing top five ancestries")
+    cli::cat_print(head(anc_res))
   }
 
+  identify_removed_rows(dplyr::select(main, rowid), filepaths)
 
-  # all removed rows should be able to be tracked
-  identify_removed_rows(dplyr::select(main,rowid), filepaths)
-
-
-  if(flag_discrep_freq != "None") {
+  if (flag_discrep_freq != "None") {
     cli::cli_h2("7) Adding allele frequency discrepancies flag")
     main <- add_freq_diff_flag(main, flag_discrep_freq, dbsnp_path)
-
   }
 
-
-  # end of pipeline  ---------------------------------------------------------
-  # -------------------------------------------------------------------------
-  # -------------------------------------------------------------------------
-
-
-
-
-  main <- restore_extra_columns(main, extra_tbl, extra_columns)
-  main <- standardize_column_order(main, extra_columns = extra_columns)
+  main <- restore_extra_columns(main, prep$extra_tbl, prep$extra_columns)
+  main <- standardize_column_order(main, extra_columns = prep$extra_columns)
 
   write_finished_tidyGWAS(
     df = main,
     output_format = output_format,
     filepaths = filepaths,
-    extra_columns = extra_columns
+    extra_columns = prep$extra_columns
   )
+
   fmt <- prettyunits::pretty_dt(Sys.time() - start_time)
   cli::cli_h1("Finished tidyGWAS")
   cli::cli_alert_info("A total of {rows_start - nrow(main)} rows were removed")
   cli::cli_alert_info("Total running time: {fmt}")
-  # args <- modifyList(formals(), as.list(match.call()))
-  # implement later
+
   metadata <- list(
     date = as.character(Sys.Date()),
-    tidyGWAS_version = as.character(utils::packageVersion('tidyGWAS')),
+    tidyGWAS_version = as.character(utils::packageVersion("tidyGWAS")),
     rows_start = rows_start,
     rows_end = nrow(main),
-    basename = filename,
-    raw_md5 = md5,
+    basename = parsed$filename,
+    raw_md5 = parsed$md5,
     dbsnp_path = dbsnp_path,
     output_format = output_format,
     build = build,
@@ -492,64 +261,165 @@ tidyGWAS <- function(
     keep_columns = keep_columns,
     logfile = logfile,
     default_build = default_build,
-    inferred_build = inferred_build,
+    inferred_build = aligned$inferred_build,
     study_ControlN = ControlN,
     study_N = N,
     study_CaseN = CaseN
   )
+  write_tidyGWAS_metadata(metadata, missing(column_names), column_names, filepaths)
 
-
-
-  cli::cli_inform("Saving metadata from analysis to {.file {filepaths$metadata}}")
-  metadata <- if(missing(column_names)) metadata else c(metadata, column_names)
-  yaml::write_yaml(metadata, filepaths$metadata)
-
-  # let function return the cleaned sumstats
   main
-
 }
 
+# Internal orchestrator helpers -----------------------------------------------
 
+validate_tidyGWAS_args <- function(
+    tbl, dbsnp_path, output_dir,
+    CaseN, ControlN, N, est_ancestry, impute_freq, impute_freq_file,
+    min_EAF, allow_duplications, convert_p, repair_cols, keep_columns, logfile,
+    call = rlang::caller_env()
+) {
+  (rlang::is_scalar_character(tbl) | "data.frame" %in% class(tbl)) ||
+    cli::cli_abort("tbl must be a character vector with length 1, or a data.frame", call = call)
+  rlang::is_scalar_character(dbsnp_path) ||
+    cli::cli_abort("dbsnp_path must be a single character string", call = call)
+  file.exists(dbsnp_path) ||
+    cli::cli_abort("The dbsnp_path provided does not exist", call = call)
 
+  if (!is.null(CaseN)) stopifnot(rlang::is_scalar_integerish(CaseN))
+  if (!is.null(ControlN)) stopifnot(rlang::is_scalar_integerish(ControlN))
+  if (!is.null(N)) stopifnot(rlang::is_scalar_integerish(N))
+  rlang::is_scalar_logical(est_ancestry) ||
+    cli::cli_abort("est_ancestry must be one of `TRUE` or `FALSE", call = call)
 
-setup_pipeline_paths <- function(outdir, filename) {
+  if (!is.null(impute_freq_file) && impute_freq != "None") {
+    cli::cli_abort(
+      "If `impute_freq_file` is provided, `impute_freq` must be `None`.
+      Impute_freq is used to add allele frequency from the provided 1000kg reference files.
+      impute_freq_file is used to pass a custom file - Using both are imcompatible.",
+      call = call
+    )
+  }
+  if (!is.null(impute_freq_file)) {
+    stopifnot(rlang::is_scalar_character(impute_freq_file) && file.exists(impute_freq_file))
+  }
 
+  if (!is.null(min_EAF)) {
+    rlang::is_scalar_double(min_EAF) ||
+      rlang::abort("min_EAF must be a single value of type double", call = call)
+    if (min_EAF <= 0 | min_EAF >= 0.5) {
+      rlang::abort("min_EAF must be a double in the range 0 <= min_EAF <= 0.5", call = call)
+    }
+  }
 
-  if(missing(filename)) filename <- "raw"
-  stopifnot("The provided output folder already exists" = !dir.exists(outdir))
-  pipeline_info <- paste(outdir,"pipeline_info", sep = "/")
-  dir.create(outdir, recursive = TRUE)
-  dir.create(pipeline_info, recursive = TRUE)
-  dir.create(paste(outdir,"raw", sep = "/"))
+  stopifnot(rlang::is_scalar_double(convert_p))
+  stopifnot(rlang::is_bool(repair_cols))
+  stopifnot(rlang::is_bool(keep_columns))
+  stopifnot(rlang::is_bool(allow_duplications))
+  stopifnot("logfile can only be TRUE or FALSE" = rlang::is_bool(logfile))
+  stopifnot("The `output_dir` specified already exists" = !dir.exists(output_dir))
 
+  invisible(TRUE)
+}
 
+process_chrpos_track <- function(tbl, build, dbsnp_path, filepaths, convert_p) {
+  cli::cli_h3("4) Validating columns")
+  main_callback <- make_callback(filepaths$removed_validate_chr_pos)
+  tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
 
+  cli::cli_h3("5) Adding RSID based on CHR:POS. Adding dbSNP based QC flags")
+  inferred_build <- if (build == "NA") infer_build(tbl, dbsnp_path = dbsnp_path) else build
 
-  list(
-    "base" = outdir,
-    "logfile" = paste0(outdir, "/tidyGWAS_logfile.txt"),
-    "cleaned" = paste(outdir, "tidyGWAS_hivestyle", sep = "/"),
-    "raw_sumstats" = paste0(outdir, "/raw/", filename, ".parquet"),
-    "metadata" = paste0(outdir, "/metadata.yaml"),
-    "updated_rsid"= paste(pipeline_info, "updated_rsid.parquet", sep = "/"),
+  main <- repair_ids(tbl, build = inferred_build, dbsnp_path = dbsnp_path)
+  main <- apply_dbsnp_filter(main, filepaths)
 
-    "removed_missing_alleles" =                  paste(pipeline_info, "removed_missing_alleles.parquet", sep = "/"),
-    "removed_indels" =                           paste(pipeline_info, "removed_indels.parquet", sep = "/"),
-    "removed_validate_indels" =                  paste(pipeline_info, "removed_validate_indels.parquet", sep = "/"),
+  list(main = main, inferred_build = inferred_build)
+}
 
-    "removed_missing_critical" =                 paste(pipeline_info, "removed_missing_critical.parquet", sep = "/"),
-    "removed_min_eaf" =                          paste(pipeline_info, "removed_min_eaf.parquet", sep = "/"),
-    "removed_duplicates" =                       paste(pipeline_info, "removed_duplicates.parquet", sep = "/"),
+process_rsid_track <- function(
+    tbl, build, default_build, dbsnp_path, filepaths, convert_p, allow_duplications
+) {
+  inferred_build <- default_build
+  tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS")))
+  tbl <- update_rsid(tbl, dbsnp_path = dbsnp_path, filepath = filepaths$updated_rsid)
 
-    "removed_invalid_rsid" =                     paste(pipeline_info, "removed_invalid_rsid.parquet", sep = "/"),
-    "removed_validate_rsid" =                    paste(pipeline_info, "removed_validate_rsid_path.parquet", sep = "/"),
-    "removed_validate_rsid_without_rsid" =       paste(pipeline_info, "removed_without_rsid.parquet", sep ="/"),
-    "removed_duplications_chr_pos_in_rsid_col" = paste(pipeline_info, "removed_duplications_chr_pos_in_rsid_col.parquet", sep = "/"),
+  rsid_split <- validate_rsid(tbl, filepath = filepaths$removed_invalid_rsid)
+  without_rsid <- rsid_split$without_rsid
+  tbl <- rsid_split$main
 
-    "removed_validate_chr_pos" =                 paste(pipeline_info, "removed_validate_chr_pos_path.parquet", sep = "/"),
+  main <- NULL
+  if (nrow(tbl) > 0L) {
+    cli::cli_h3("4a) Validating columns with a valid RSID")
+    cli::cli_inform("Number of rows with valid RSID: {nrow(tbl)}")
+    main_callback <- make_callback(filepaths$removed_validate_rsid)
+    tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
+    if (nrow(tbl) > 0L) {
+      main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = default_build)
+    }
+  }
 
-    "removed_no_dbsnp" =                         paste(pipeline_info, "removed_nodbsnp.parquet", sep = "/")
-  )
+  if (!is.null(without_rsid) && nrow(without_rsid) > 0L) {
+    cli::cli_h3("4b) Validating columns with CHR:POS in RSID column")
+    cli::cli_inform("Number of rows with CHR:POS in RSID column: {nrow(without_rsid)}")
+    without_rsid_callback <- make_callback(filepaths$removed_validate_rsid_without_rsid)
+    without_rsid <- validate_sumstat(without_rsid, filter_func = without_rsid_callback, convert_p = convert_p)
+    if (nrow(without_rsid) > 0L) {
+      without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = build)
+      main <- dplyr::bind_rows(main, without_rsid)
+    }
+  }
 
+  if (is.null(main)) {
+    main <- dplyr::tibble(
+      CHR = character(),
+      POS_38 = integer(),
+      POS_37 = integer(),
+      RSID = character(),
+      EffectAllele = character(),
+      OtherAllele = character(),
+      REF_37 = character(),
+      REF_38 = character(),
+      rowid = integer(),
+      no_dbsnp_entry = logical(),
+      incompat_alleles = logical()
+    )
+  }
 
+  main <- apply_dbsnp_filter(main, filepaths)
+
+  if (allow_duplications) {
+    cli::cli_alert_warning(
+      "Skipping the check for duplicated variants.
+      This means that variants with CHR:POS in RSID columns are allowed to have the same RSID as existing RSIDs in the dataset.
+      Change this by setting `allow_duplications` to FALSE"
+    )
+  } else {
+    cli::cli_h3("6) Scanning for rows with duplications")
+    main <- remove_duplicates(
+      main,
+      columns = c("CHR", "POS_38", "EffectAllele", "OtherAllele"),
+      filepath = filepaths$removed_duplications_chr_pos_in_rsid_col
+    )
+  }
+
+  list(main = main, inferred_build = inferred_build)
+}
+
+merge_indels_and_flag_multiallelic <- function(main, indels, inferred_build) {
+  if (!is.null(indels)) {
+    if ("POS" %in% colnames(indels)) {
+      renamed_pos <- list("POS")
+      names(renamed_pos) <- paste0("POS_", inferred_build)
+      indels <- dplyr::rename(indels, !!!renamed_pos)
+    }
+    main <- dplyr::bind_rows(
+      dplyr::mutate(main, indel = FALSE),
+      dplyr::mutate(indels, indel = TRUE)
+    )
+  } else {
+    main$indel <- FALSE
+  }
+
+  flag_duplicates(main, column = "rsid") |>
+    dplyr::rename(multi_allelic = dup_rsid)
 }

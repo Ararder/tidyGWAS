@@ -259,16 +259,6 @@ test_that("tidyGWAS() estimates ancestry composition and writes ancestry_estimat
   expect_identical(nrow(res), 99979L)
 })
 
-test_that("setup_pipeline_paths() creates expected directory layout and rejects existing output_dir", {
-  out_dir <- file.path(withr::local_tempdir(), "pipe")
-  fp <- setup_pipeline_paths(out_dir)
-
-  expect_true(dir.exists(fp$base))
-  expect_true(dir.exists(file.path(fp$base, "pipeline_info")))
-  expect_true(dir.exists(file.path(fp$base, "raw")))
-  expect_error(setup_pipeline_paths(out_dir), "already exists")
-})
-
 test_that("min_EAF logs removed rows so identify_removed_rows() accounts for them", {
   syn_dbsnp <- make_synthetic_dbsnp()
   syn_tbl <- make_synthetic_sumstat(build = "37")
