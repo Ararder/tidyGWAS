@@ -385,3 +385,38 @@ validate_info <- function(tbl) {
     invalid_INFO = dplyr::if_else(INFO <= 0 | INFO > 2 | !is.finite(INFO), TRUE, FALSE)
   )
 }
+
+make_callback <- function(id) {
+  outpath <- paste0(id, ".parquet")
+
+  callback <- function(tbl) {
+    flags <- dplyr::select(tbl, rowid, dplyr::where(is.logical))
+    if (ncol(flags) == 1) {
+      cli::cli_inform("Found no flags to filter on")
+      return(tbl)
+    }
+
+    remove <- dplyr::filter(
+      flags,
+      dplyr::if_any(dplyr::where(is.logical), \(x) x)
+    )
+    count_by_flag <-
+      purrr::map(dplyr::select(remove, -rowid), \(x) sum(x, na.rm = TRUE)) |>
+      purrr::keep(\(x) x > 0)
+
+    if (nrow(remove) > 0) {
+      cli::cli_h3("Listing how many rows are removed per flag: ")
+      cli::cli_dl(purrr::list_simplify(count_by_flag))
+      cli::cli_li("Removed a total of {nrow(remove)} rows: {.file {outpath}}")
+    } else {
+      cli::cli_h3("{.emph All rows passed validation}")
+    }
+
+    arrow::write_parquet(remove, outpath)
+
+    dplyr::select(tbl, -dplyr::where(is.logical)) |>
+      dplyr::filter(!rowid %in% remove$rowid)
+  }
+
+  callback
+}

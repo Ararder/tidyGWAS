@@ -222,3 +222,19 @@ test_that("guess_names() handles sumstats containing both A1/A2 and REF/ALT colu
     c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "EffectiveN")
   )
 })
+
+test_that("check_columns() aborts with informative message when column_names maps missing columns", {
+  tmp <- dplyr::rename(test_sumstat, CHROM = CHR, A1 = EffectAllele, A2 = OtherAllele)
+  names <- list(
+    CHR = "CHROM",
+    EffectAllele = "A1",
+    OtherAllele = "A2",
+    INFO = "pop",
+    CaseN = "cCAse"
+  )
+
+  expect_error(
+    tidyGWAS(tmp, dbsnp_path, column_names = names, output_dir = file.path(withr::local_tempdir(), "run")),
+    "pop"
+  )
+})

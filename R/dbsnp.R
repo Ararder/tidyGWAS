@@ -246,6 +246,61 @@ flag_incompat_alleles <- function(tbl, dbsnp_df) {
     dplyr::filter(!incompat_alleles)
 }
 
+update_rsid <- function(tbl, filepath, dbsnp_path) {
+  dset <- arrow::open_dataset(paste(
+    dbsnp_path,
+    "refsnp-merged/part-0.parquet",
+    sep = "/"
+  ))
+  updates <- dplyr::select(tbl, dplyr::all_of(c("rowid", "RSID"))) |>
+    dplyr::semi_join(dset, y = _, by = c("old_RSID" = "RSID")) |>
+    dplyr::collect()
+
+  rsid_info <-
+    dplyr::left_join(tbl, updates, by = c("RSID" = "old_RSID")) |>
+    dplyr::mutate(
+      new_RSID = dplyr::if_else(!is.na(RSID.y), RSID.y, RSID),
+      old_RSID = dplyr::if_else(!is.na(RSID.y), RSID, NA_character_)
+    ) |>
+    dplyr::select(rowid, RSID = new_RSID, old_RSID, -RSID.y)
+
+  tbl <- dplyr::inner_join(
+    dplyr::select(tbl, -RSID),
+    rsid_info,
+    by = "rowid"
+  ) |>
+    dplyr::select(-old_RSID)
+
+  updated_rows <- sum(!is.na(rsid_info$old_RSID))
+
+  if (updated_rows > 0) {
+    cli::cli_alert_success("{updated_rows} rows with updated RSID")
+    cli::cli_li("{.file {filepath}}")
+    arrow::write_parquet(dplyr::filter(rsid_info, !is.na(old_RSID)), filepath)
+  } else {
+    cli::cli_li("Found no RSIDs that has been merged")
+  }
+
+  tbl
+}
+
+apply_dbsnp_filter <- function(tbl, filepaths) {
+  before_filters <- tbl
+  tbl <- dplyr::filter(tbl, !no_dbsnp_entry & !incompat_alleles) |>
+    dplyr::select(-dplyr::all_of(c("no_dbsnp_entry", "incompat_alleles")))
+
+  removed_no_dbsnp <- dplyr::anti_join(before_filters, tbl, by = "rowid")
+  if (nrow(removed_no_dbsnp) > 0) {
+    cli::cli_alert_warning(
+      "Removed {nrow(removed_no_dbsnp)} rows with no dbSNP entry or with incompat alleles"
+    )
+    cli::cli_inform("{.file {filepaths$removed_no_dbsnp}}")
+    arrow::write_parquet(removed_no_dbsnp, filepaths$removed_no_dbsnp)
+  }
+
+  tbl
+}
+
 
 
 

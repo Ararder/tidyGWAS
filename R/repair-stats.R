@@ -1,4 +1,4 @@
-utils::globalVariables(c("MAF"))
+utils::globalVariables(c("MAF", "discrep_freq", "base_EAF"))
 #' Repair statistics column in a GWAS summary statistics tibble
 #'
 #' `repair_stats()` is a collection of functions that can be used to
@@ -143,9 +143,64 @@ impute_N <- function(tbl) {
   tbl |>
     dplyr::mutate(
       MAF = dplyr::if_else(EAF > 0.5, 1 - EAF, EAF),
-      N = 4/( (2 * MAF * (1-MAF)) * SE^2),
+      N = 4 / ((2 * MAF * (1 - MAF)) * SE^2),
       N = as.integer(N)
     ) |>
     dplyr::select(-MAF)
+}
 
+read_freq_ref <- function(flag_discrep_freq, dbsnp_path) {
+  arrow::open_dataset(paste0(dbsnp_path, "/EAF_REF_1KG")) |>
+    dplyr::filter(.data[["ancestry"]] == flag_discrep_freq) |>
+    dplyr::select(CHR, POS_38 = POS, EffectAllele, OtherAllele, EAF) |>
+    dplyr::collect()
+}
+
+add_freq_diff_flag <- function(main, flag_discrep_freq, dbsnp_path) {
+  df_eaf <- read_freq_ref(flag_discrep_freq, dbsnp_path) |>
+    dplyr::distinct(CHR, POS_38, EffectAllele, OtherAllele, .keep_all = TRUE)
+
+  sub <- main |>
+    dplyr::mutate(.freq_row_id = dplyr::row_number()) |>
+    dplyr::select(".freq_row_id", CHR, POS_38, EffectAllele, OtherAllele, base_EAF = EAF)
+
+  direct <- dplyr::inner_join(
+    sub,
+    df_eaf,
+    by = c("CHR", "POS_38", "EffectAllele", "OtherAllele")
+  )
+  swapped <- dplyr::inner_join(
+    sub,
+    df_eaf,
+    by = c("CHR", "POS_38", "EffectAllele" = "OtherAllele", "OtherAllele" = "EffectAllele")
+  ) |>
+    dplyr::mutate(EAF = 1 - EAF)
+
+  matched <- dplyr::bind_rows(direct, swapped) |>
+    dplyr::distinct(.data[[".freq_row_id"]], .keep_all = TRUE) |>
+    dplyr::mutate(
+      diff = abs(base_EAF - EAF),
+      discrep_freq = diff >= 0.2
+    ) |>
+    dplyr::select(".freq_row_id", "discrep_freq")
+
+  final <- main |>
+    dplyr::mutate(.freq_row_id = dplyr::row_number()) |>
+    dplyr::left_join(matched, by = ".freq_row_id") |>
+    dplyr::select(-".freq_row_id")
+
+  n_total <- nrow(final)
+  n_matched <- sum(!is.na(final$discrep_freq))
+  n_discrep <- sum(final$discrep_freq, na.rm = TRUE)
+  pct_discrep <- if (n_total > 0L) round(n_discrep / n_total, 3) * 100 else 0
+
+  cli::cli_alert_info("Using allele frequencies from: {flag_discrep_freq}")
+  cli::cli_alert_success(
+    "Matched {n_matched}/{n_total} variants with reference data allele frequency."
+  )
+  cli::cli_alert_info(
+    "{pct_discrep}% ({n_discrep}) variants with absolute allele frequency difference of >= 20%"
+  )
+
+  final
 }

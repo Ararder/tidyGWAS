@@ -161,3 +161,25 @@ test_that("RSID-only tidyGWAS respects default_build = '38' for build-specific a
   expect_true("rs1000004" %in% res$RSID)
   expect_identical(nrow(res), 2L)
 })
+
+test_that("update_rsid() replaces merged RSIDs and writes updated_rsid.parquet", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  # rs9999001 -> rs1000001 in make_synthetic_dbsnp()
+  df <- dplyr::tibble(
+    rowid = 1:3,
+    RSID = c("rs9999001", "rs1000002", "rs1000003"),
+    EffectAllele = c("G", "C", "A"),
+    OtherAllele = c("A", "T", "G")
+  )
+  fp <- withr::local_tempfile(fileext = ".parquet")
+
+  updated <- update_rsid(df, filepath = fp, dbsnp_path = syn_dbsnp)
+  expect_identical(updated$RSID, c("rs1000001", "rs1000002", "rs1000003"))
+  expect_identical(updated$rowid, 1:3)
+  expect_true(file.exists(fp))
+
+  log_tbl <- arrow::read_parquet(fp)
+  expect_identical(log_tbl$rowid, 1L)
+  expect_identical(log_tbl$old_RSID, "rs9999001")
+  expect_identical(log_tbl$RSID, "rs1000001")
+})

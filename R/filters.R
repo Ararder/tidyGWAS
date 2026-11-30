@@ -1,3 +1,25 @@
+filter_min_eaf <- function(tbl, min_EAF, filepaths) {
+  if (is.null(min_EAF)) {
+    return(tbl)
+  }
+
+  "EAF" %in% colnames(tbl) ||
+    rlang::abort("EAF column is missing from the data.frame. Cannot prefilter on allele frequency without EAF")
+  cli::cli_inform("Filtering rows with EAF < {min_EAF}")
+  before_eaf <- tbl
+  tbl <- dplyr::filter(tbl, EAF >= min_EAF & EAF <= (1 - min_EAF))
+  removed_eaf <- dplyr::anti_join(before_eaf, tbl, by = "rowid")
+  if (nrow(removed_eaf) > 0L) {
+    arrow::write_parquet(removed_eaf, filepaths$removed_min_eaf)
+    cli::cli_alert_info("Removed {nrow(removed_eaf)} rows with EAF < {min_EAF}")
+    cli::cli_inform("{.file {filepaths$removed_min_eaf}}")
+  } else {
+    cli::cli_alert_info("Removed 0 rows with EAF < {min_EAF}")
+  }
+
+  tbl
+}
+
 remove_rows_with_na <- function(tbl, columns, filepath) {
 
   tmp <- tidyr::drop_na(tbl, dplyr::all_of(columns))

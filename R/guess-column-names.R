@@ -89,4 +89,17 @@ find_match <- function(name, dict) {
 
 }
 
+check_columns <- function(columns, df) {
+  missing <- columns[!columns %in% colnames(df)]
+  name_missing <- names(columns[!columns %in% colnames(df)])
+  if (!rlang::is_empty(missing)) {
+    cli::cli_abort(
+      "Provided column name are missing from data.frame:
+      {.arg {missing}} = {.arg {name_missing}}.
+      {.arg {missing}} is not in {colnames(df)}
+      "
+    )
+  }
+}
+
 
