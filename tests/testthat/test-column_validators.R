@@ -219,3 +219,17 @@ test_that("validate_z() warns on extreme negative Z scores and handles all-NA Z 
   res_na <- validate_z(all_na_z)
   expect_identical(res_na$invalid_Z, c(TRUE, TRUE))
 })
+
+test_that("validators trim leading/trailing whitespace on CHR, RSID, EffectAllele, and OtherAllele", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  df <- make_synthetic_sumstat("37") |>
+    dplyr::mutate(
+      CHR = paste0(" ", CHR, " "),
+      EffectAllele = paste0(" ", tolower(EffectAllele), " "),
+      OtherAllele = paste0(" ", OtherAllele, " ")
+    )
+
+  res <- tidyGWAS(df, dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "ws"))
+  expect_identical(nrow(res), 5L)
+  expect_identical(sort(res$RSID), sort(make_synthetic_sumstat("37")$RSID))
+})

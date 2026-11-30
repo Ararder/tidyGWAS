@@ -18,6 +18,10 @@ utils::globalVariables(c(
 #' }
 infer_build <- function(tbl, dbsnp_path, n_snps = 10000) {
   stopifnot("Need 'CHR' and 'POS' in tbl" = all(c("CHR", "POS") %in% colnames(tbl)))
+  if (nrow(tbl) == 0L) {
+    cli::cli_warn("0 rows provided to `infer_build()`; defaulting inferred build to {.val 38}.")
+    return("38")
+  }
   cli::cli_alert_info("Inferring build by matching {n_snps} rows to GRCh37 and GRCh38")
 
   # try with only CHR 21 (smallest chrom, so much faster)
@@ -27,7 +31,12 @@ infer_build <- function(tbl, dbsnp_path, n_snps = 10000) {
   b38 <- map_to_dbsnp(tbl = subset, build = "38", dbsnp_path = dbsnp_path)
   b37 <- map_to_dbsnp(tbl = subset, build = "37", dbsnp_path = dbsnp_path)
 
-  if(nrow(b37) > nrow(b38)) build <- "37" else build <- "38"
+  if (nrow(b37) == 0L && nrow(b38) == 0L) {
+    cli::cli_warn(
+      "0 sampled SNPs matched either GRCh37 or GRCh38 in dbSNP; defaulting inferred build to {.val 38}."
+    )
+  }
+  if (nrow(b37) > nrow(b38)) build <- "37" else build <- "38"
   cli::cli_inform("{nrow(b38)} snps matched GRCh38, {nrow(b37)} for GRCh37, inferring build to be {build}")
 
   build
@@ -132,7 +141,7 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
   repair <- rlang::arg_match(repair)
   build <- rlang::arg_match(build)
   rlang::check_required(dbsnp_path)
-  if(!"rowid" %in% colnames(tbl)) tbl$rowid <- 1:nrow(tbl)
+  if (!"rowid" %in% colnames(tbl)) tbl$rowid <- seq_len(nrow(tbl))
 
   if(repair == "rsid") {
     tbl <- dplyr::select(tbl, -dplyr::any_of("RSID"))
@@ -149,7 +158,8 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
     # there's a subset of entries where dbSNP ref allele differs by build.
     # most GWASes are still on GRCh37, so default to "37" when build is "NA"
     if (build == "NA") build <- "37"
-    tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS")))
+    tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS"))) |>
+      dplyr::mutate(RSID = tolower(trimws(as.character(RSID))))
     dbsnp <- map_to_dbsnp(tbl = tbl, dbsnp_path = dbsnp_path)
 
   }
@@ -247,6 +257,15 @@ flag_incompat_alleles <- function(tbl, dbsnp_df) {
 }
 
 update_rsid <- function(tbl, filepath, dbsnp_path) {
+  if (nrow(tbl) == 0L) {
+    return(tbl)
+  }
+
+  tbl <- dplyr::mutate(
+    tbl,
+    RSID = trimws(as.character(RSID)),
+    RSID = dplyr::if_else(grepl("^rs", RSID, ignore.case = TRUE), tolower(RSID), RSID)
+  )
   dset <- arrow::open_dataset(paste(
     dbsnp_path,
     "refsnp-merged/part-0.parquet",

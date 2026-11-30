@@ -64,8 +64,8 @@ flag_indels <- function(tbl) {
   indel_allele_codes <- c("D", "I", "R")
 
   tbl <- dplyr::mutate(tbl,
-    EffectAllele = stringr::str_to_upper(EffectAllele),
-    OtherAllele = stringr::str_to_upper(OtherAllele),
+    EffectAllele = stringr::str_to_upper(trimws(EffectAllele)),
+    OtherAllele = stringr::str_to_upper(trimws(OtherAllele)),
     indel = (stringr::str_length(.data[["EffectAllele"]]) + stringr::str_length(.data[["OtherAllele"]])) > 2,
     indel = dplyr::if_else(indel, indel, EffectAllele %in% indel_allele_codes | OtherAllele %in% indel_allele_codes)
     )
@@ -88,8 +88,7 @@ flag_indels <- function(tbl) {
 #' }
 flag_invalid_rsid <- function(tbl, regex = "^[rR][sS]\\d{1,10}$") {
   stopifnot("RSID" %in% colnames(tbl))
-  dplyr::mutate(tbl, invalid_rsid = stringr::str_detect(.data[["RSID"]], regex, negate=TRUE))
-
+  dplyr::mutate(tbl, invalid_rsid = stringr::str_detect(trimws(.data[["RSID"]]), regex, negate = TRUE))
 }
 
 
@@ -100,9 +99,9 @@ split_rsid_by_regex <- function(tbl) {
 
   sep_regex <- "[:_-]"
   regex <- list(
-    "^(?:[1-9]|1[0-9]|2[0-2]|X|Y)[:_-][1-9][0-9]{0,9}[:_-][A-Za-z]{1,100}[:_-][A-Za-z]{1,100}$",
-    "^(?:[1-9]|1[0-9]|2[0-2]|X|Y)[:_-][1-9][0-9]{0,9}$",
-    "^chr(?:[1-9]|1[0-9]|2[0-2]|[XxYy])[:_-][1-9][0-9]{0,9}$"
+    "^(?:[1-9]|1[0-9]|2[0-2]|[XxYy])[:_-][1-9][0-9]{0,9}[:_-][A-Za-z]{1,100}[:_-][A-Za-z]{1,100}$",
+    "^(?:[1-9]|1[0-9]|2[0-2]|[XxYy])[:_-][1-9][0-9]{0,9}$",
+    "^[Cc][Hh][Rr](?:[1-9]|1[0-9]|2[0-2]|[XxYy])[:_-][1-9][0-9]{0,9}$"
   )
 
   colnames <- list(

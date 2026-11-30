@@ -25,3 +25,17 @@ test_that("ancestry_comp() validates arguments and missing reference file", {
     "sum_to_one"
   )
 })
+
+test_that("ancestry_comp() aborts clearly when fewer than 2 variants match reference or EAF has zero variance", {
+  empty_tbl <- dplyr::slice(test_sumstat, 0L)
+  expect_error(
+    ancestry_comp(empty_tbl, dbsnp_path = dbsnp_path),
+    regexp = "Too few variants"
+  )
+
+  const_eaf <- dplyr::mutate(test_sumstat, EAF = 0.25)
+  expect_error(
+    ancestry_comp(const_eaf, dbsnp_path = dbsnp_path),
+    regexp = "zero variance"
+  )
+})

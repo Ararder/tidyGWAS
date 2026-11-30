@@ -46,7 +46,17 @@ ancestry_comp <- function(tbl, dbsnp_path, min_cor = 0.4, sum_to_one=TRUE) {
   correction <- data$correction
   freq <- data$gwas_freq
   X0 <- data$ref_freq
-  if (mean(stats::cor(X0, freq)) < -0.2) {
+  if (length(freq) < 2L) {
+    cli::cli_abort("Too few variants ({length(freq)}) matched ancestry reference data to estimate ancestry composition.")
+  }
+  if (is.na(stats::sd(freq)) || stats::sd(freq) == 0) {
+    cli::cli_abort("Matched variant allele frequencies have zero variance; cannot estimate ancestry composition.")
+  }
+  cors <- stats::cor(X0, freq)
+  if (all(is.na(cors))) {
+    cli::cli_abort("Could not compute finite correlations with ancestry reference allele frequencies.")
+  }
+  if (mean(cors, na.rm = TRUE) < -0.2) {
     cli::cli_abort("Frequencies seem all reversed; switch reference allele?")
   }
   # project allele frequencies onto the PCA space
@@ -68,7 +78,7 @@ ancestry_comp <- function(tbl, dbsnp_path, min_cor = 0.4, sum_to_one=TRUE) {
   )
 
   cor_pred <- drop(stats::cor(drop(X0 %*% res$solution), freq))
-  if (cor_pred < min_cor) {
+  if (!is.finite(cor_pred) || cor_pred < min_cor) {
     cli::cli_abort("Correlation between frequencies is too low: {cor_pred}, check matching between variants.")
   }
   if (cor_pred < 0.99) {

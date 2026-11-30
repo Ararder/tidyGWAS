@@ -41,13 +41,13 @@ test_that("guess_names() detects and renames all standard GWAS format templates"
   )
 
   plink_glm_df <- dplyr::tibble(
-    `#CHROM` = character(), ID = character(), A1 = character(),
-    REF = character(), A1_FREQ = numeric(), `LOG(OR)_SE` = numeric(),
+    `#CHROM` = character(), POS = integer(), ID = character(), A1 = character(),
+    OMITTED = character(), A1_FREQ = numeric(), `LOG(OR)_SE` = numeric(),
     Z_STAT = numeric(), OBS_CT = integer()
   )
   expect_named(
     guess_names(plink_glm_df),
-    c("CHR", "RSID", "EffectAllele", "OtherAllele", "EAF", "SE", "Z", "N")
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "EAF", "SE", "Z", "N")
   )
 })
 
@@ -237,4 +237,84 @@ test_that("check_columns() aborts with informative message when column_names map
     tidyGWAS(tmp, dbsnp_path, column_names = names, output_dir = file.path(withr::local_tempdir(), "run")),
     "pop"
   )
+})
+
+test_that("guess_names() matches lowercase dictionary column names case-insensitively", {
+  syn <- make_synthetic_sumstat("37") |>
+    dplyr::rename(
+      chr = CHR, bp = POS, snp = RSID, a1 = EffectAllele, a2 = OtherAllele,
+      beta = B, se = SE, pval = P, af = EAF, n = N
+    )
+  out <- guess_names(syn)
+  expect_named(
+    out,
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "B", "SE", "P", "EAF", "N")
+  )
+})
+
+test_that("PLINK2 glm with OMITTED, AX, and linear headers maps OtherAllele correctly instead of ALT", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn <- make_synthetic_sumstat("37")
+
+  # 1. Standard PLINK2 glm with OMITTED
+  plink2_omitted <- dplyr::tibble(
+    `#CHROM` = syn$CHR,
+    POS = syn$POS,
+    ID = syn$RSID,
+    REF = c("A", "C", "G", "C", "G"),
+    ALT = c("G", "T", "A", "A", "C"),
+    A1 = syn$EffectAllele,
+    OMITTED = syn$OtherAllele,
+    A1_FREQ = syn$EAF,
+    OR = exp(syn$B),
+    `LOG(OR)_SE` = syn$SE,
+    Z_STAT = syn$B / syn$SE,
+    OBS_CT = syn$N,
+    P = syn$P
+  )
+  out_o <- file.path(withr::local_tempdir(), "p2_omitted")
+  res_o <- tidyGWAS(plink2_omitted, dbsnp_path = syn_dbsnp, output_dir = out_o)
+  expect_valid_tidygwas_output(res_o, out_dir = out_o, input_nrow = 5L)
+  expect_identical(nrow(res_o), 5L)
+  expect_setequal(res_o$RSID, syn$RSID)
+
+  # 2. Legacy PLINK2 glm with AX (REF and ALT appear before AX)
+  plink2_ax <- dplyr::rename(plink2_omitted, AX = OMITTED)
+  out_ax <- file.path(withr::local_tempdir(), "p2_ax")
+  res_ax <- tidyGWAS(plink2_ax, dbsnp_path = syn_dbsnp, output_dir = out_ax)
+  expect_valid_tidygwas_output(res_ax, out_dir = out_ax, input_nrow = 5L)
+  expect_identical(nrow(res_ax), 5L)
+  expect_setequal(res_ax$RSID, syn$RSID)
+
+  # 3. PLINK2 linear without #CHROM/A1_FREQ/OBS_CT (fastGWA template wins; dictionary must prefer OMITTED/AX over ALT)
+  plink2_lin <- dplyr::tibble(
+    CHR = syn$CHR,
+    POS = syn$POS,
+    ID = syn$RSID,
+    REF = c("A", "C", "G", "C", "G"),
+    ALT = c("G", "T", "A", "A", "C"),
+    A1 = syn$EffectAllele,
+    OMITTED = syn$OtherAllele,
+    BETA = syn$B,
+    SE = syn$SE,
+    P = syn$P
+  )
+  g_lin <- guess_names(plink2_lin)
+  expect_identical(g_lin$EffectAllele, syn$EffectAllele)
+  expect_identical(g_lin$OtherAllele, syn$OtherAllele)
+
+  g_lin_ax <- guess_names(dplyr::rename(plink2_lin, AX = OMITTED))
+  expect_identical(g_lin_ax$EffectAllele, syn$EffectAllele)
+  expect_identical(g_lin_ax$OtherAllele, syn$OtherAllele)
+
+  # 4. Shuffled order with REF/ALT preceding explicit EFFECT_ALLELE/OTHER_ALLELE
+  shuffled <- dplyr::tibble(
+    CHR = syn$CHR, POS = syn$POS, REF = c("A", "C", "G", "C", "G"),
+    ALT = c("G", "T", "A", "A", "C"),
+    OTHER_ALLELE = syn$OtherAllele, EFFECT_ALLELE = syn$EffectAllele,
+    BETA = syn$B, SE = syn$SE, P = syn$P
+  )
+  g_shuf <- guess_names(shuffled)
+  expect_identical(g_shuf$EffectAllele, syn$EffectAllele)
+  expect_identical(g_shuf$OtherAllele, syn$OtherAllele)
 })

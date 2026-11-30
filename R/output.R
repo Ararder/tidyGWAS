@@ -23,6 +23,7 @@ setup_pipeline_paths <- function(outdir, filename) {
     "removed_missing_critical" =                 paste(pipeline_info, "removed_missing_critical.parquet", sep = "/"),
     "removed_min_eaf" =                          paste(pipeline_info, "removed_min_eaf.parquet", sep = "/"),
     "removed_duplicates" =                       paste(pipeline_info, "removed_duplicates.parquet", sep = "/"),
+    "removed_duplicates_post_norm" =             paste(pipeline_info, "removed_duplicates_post_norm.parquet", sep = "/"),
 
     "removed_invalid_rsid" =                     paste(pipeline_info, "removed_invalid_rsid.parquet", sep = "/"),
     "removed_validate_rsid" =                    paste(pipeline_info, "removed_validate_rsid_path.parquet", sep = "/"),
@@ -105,7 +106,12 @@ write_finished_tidyGWAS <- function(
   df <- standardize_column_order(df, extra_columns = extra_columns)
 
   if (output_format == "hivestyle") {
-    arrow::write_dataset(dplyr::group_by(df, CHR), filepaths$cleaned)
+    if (nrow(df) == 0L) {
+      dir.create(filepaths$cleaned, recursive = TRUE, showWarnings = FALSE)
+      arrow::write_parquet(df, file.path(filepaths$cleaned, "part-0.parquet"))
+    } else {
+      arrow::write_dataset(dplyr::group_by(df, CHR), filepaths$cleaned)
+    }
   } else if (output_format == "parquet") {
     arrow::write_parquet(
       df,
@@ -125,19 +131,23 @@ identify_removed_rows <- function(finished, filepaths) {
 
   files_in_dir <- list.files(
     paste0(filepaths$base, "/pipeline_info/"),
-    pattern = "*removed_*",
+    pattern = "^removed_.*\\.parquet$",
     full.names = TRUE
   )
 
-  removed_rows_with_flags <-
-    files_in_dir |>
-    purrr::set_names(base::basename) |>
-    purrr::map(arrow::read_parquet) |>
-    purrr::map(\(x) dplyr::select(x, rowid)) |>
-    purrr::list_rbind(names_to = "reason") |>
-    dplyr::select(rowid, reason) |>
-    dplyr::mutate(reason = stringr::str_remove(reason, "removed_")) |>
-    dplyr::mutate(reason = stringr::str_remove(reason, ".parquet"))
+  if (length(files_in_dir) == 0L) {
+    removed_rows_with_flags <- dplyr::tibble(rowid = integer(), reason = character())
+  } else {
+    removed_rows_with_flags <-
+      files_in_dir |>
+      purrr::set_names(base::basename) |>
+      purrr::map(arrow::read_parquet) |>
+      purrr::map(\(x) dplyr::select(x, rowid)) |>
+      purrr::list_rbind(names_to = "reason") |>
+      dplyr::select(rowid, reason) |>
+      dplyr::mutate(reason = stringr::str_remove(reason, "removed_")) |>
+      dplyr::mutate(reason = stringr::str_remove(reason, ".parquet"))
+  }
 
   if (sum(!removed_rows$rowid %in% removed_rows_with_flags$rowid)) {
     cli::cli_alert_danger(

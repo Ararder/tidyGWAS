@@ -44,7 +44,15 @@ guess_names <- function(tbl) {
     ))
     keep_dict <- !is.na(first_match) & !(first_match %in% occupied_targets)
     if (any(keep_dict)) {
-      keep_dict[keep_dict] <- !duplicated(first_match[keep_dict])
+      idx <- which(keep_dict)
+      priority <- purrr::map2_int(
+        missing[idx],
+        first_match[idx],
+        \(col, target) match(toupper(col), colname_dict[[target]])
+      )
+      ord <- order(priority)
+      winners <- idx[ord][!duplicated(first_match[idx[ord]])]
+      keep_dict <- seq_along(missing) %in% winners
     }
 
     succesful_mapping <- missing[keep_dict] |>
@@ -84,9 +92,8 @@ count_matches <- function(cnames, fmt) {
 }
 
 find_match <- function(name, dict) {
-
-  names(dict)[purrr::map_lgl(dict, \(potential_col_names) name %in%  potential_col_names)]
-
+  upper_name <- toupper(name)
+  names(dict)[purrr::map_lgl(dict, \(potential_col_names) upper_name %in% potential_col_names)]
 }
 
 check_columns <- function(columns, df) {

@@ -6,9 +6,10 @@ filter_min_eaf <- function(tbl, min_EAF, filepaths) {
   "EAF" %in% colnames(tbl) ||
     rlang::abort("EAF column is missing from the data.frame. Cannot prefilter on allele frequency without EAF")
   cli::cli_inform("Filtering rows with EAF < {min_EAF}")
-  before_eaf <- tbl
-  tbl <- dplyr::filter(tbl, EAF >= min_EAF & EAF <= (1 - min_EAF))
-  removed_eaf <- dplyr::anti_join(before_eaf, tbl, by = "rowid")
+  eaf_num <- suppressWarnings(as.double(tbl$EAF))
+  keep <- !is.na(eaf_num) & eaf_num >= min_EAF & eaf_num <= (1 - min_EAF)
+  removed_eaf <- tbl[!keep, , drop = FALSE]
+  tbl <- tbl[keep, , drop = FALSE]
   if (nrow(removed_eaf) > 0L) {
     arrow::write_parquet(removed_eaf, filepaths$removed_min_eaf)
     cli::cli_alert_info("Removed {nrow(removed_eaf)} rows with EAF < {min_EAF}")
@@ -141,27 +142,28 @@ detect_indels <- function(tbl, indel_strategy, filepaths, convert_p, dbsnp_path)
       convert_p = convert_p
     )
 
-    if(all(c("CHR","POS") %in% colnames(indels))) {
-      match_by <- "chr:pos"
-    } else {
-      match_by <- "rsid"
+    if (nrow(indels) > 0L) {
+      if (all(c("CHR", "POS") %in% colnames(indels))) {
+        match_by <- "chr:pos"
+      } else {
+        match_by <- "rsid"
+      }
+
+      indels_qc <- map_indels_dbsnp(
+        indels,
+        by = match_by,
+        dbsnp_path = dbsnp_path
+      )
+      rm_rows <- dplyr::anti_join(indels, indels_qc, by = "rowid")
+
+      if (!is.null(rm_rows)) {
+        arrow::write_parquet(rm_rows, filepaths$removed_indels)
+        cli::cli_alert_warning("Removed {nrow(rm_rows)} rows when matching indels to dbSNP")
+        cli::cli_inform("{.file {filepaths$removed_indels}}")
+      }
+
+      indels <- indels_qc
     }
-
-
-    indels_qc <- map_indels_dbsnp(
-      indels,
-      by = match_by,
-      dbsnp_path = dbsnp_path
-    )
-    rm_rows <- dplyr::anti_join(indels, indels_qc, by = "rowid")
-
-    if(!is.null(rm_rows)) {
-      arrow::write_parquet(rm_rows, filepaths$removed_indels)
-      cli::cli_alert_warning("Removed {nrow(rm_rows)} rows when matching indels to dbSNP")
-      cli::cli_inform("{.file {filepaths$removed_indels}}")
-    }
-
-    indels <- indels_qc
 
 
   }

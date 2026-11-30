@@ -183,3 +183,57 @@ test_that("update_rsid() replaces merged RSIDs and writes updated_rsid.parquet",
   expect_identical(log_tbl$old_RSID, "rs9999001")
   expect_identical(log_tbl$RSID, "rs1000001")
 })
+
+test_that("RSID-only tidyGWAS normalizes mixed-case RSIDs before merged-RSID update and dbSNP join", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  df <- make_synthetic_sumstat("37") |>
+    dplyr::select(-CHR, -POS) |>
+    dplyr::mutate(RSID = c("RS9999001", "Rs1000002", "RS1000003", "rS1000005", "rs2100001"))
+
+  res <- tidyGWAS(df, dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "case_rs"))
+  expect_identical(nrow(res), 5L)
+  expect_setequal(res$RSID, make_synthetic_sumstat("37")$RSID)
+})
+
+test_that("infer_build() warns on 0 matches and on 0-row input", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  unmatched <- dplyr::mutate(make_synthetic_sumstat("37"), POS = POS + 777L)
+  expect_warning(
+    b <- infer_build(unmatched, dbsnp_path = syn_dbsnp),
+    regexp = "0 sampled SNPs matched"
+  )
+  expect_identical(b, "38")
+
+  empty_tbl <- dplyr::slice(make_synthetic_sumstat("37"), 0L)
+  expect_warning(
+    b0 <- infer_build(empty_tbl, dbsnp_path = syn_dbsnp),
+    regexp = "0 rows provided"
+  )
+  expect_identical(b0, "38")
+})
+
+test_that("RSID-only tidyGWAS preserves X:POS and X:POS:A1:A2 rows through update_rsid() and validate_rsid()", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  df <- dplyr::tibble(
+    RSID = c("RS9999001", "X:990000", "X:990000:C:T", "chrX:990000"),
+    EffectAllele = c("G", "T", "T", "T"),
+    OtherAllele = c("A", "C", "C", "C"),
+    B = c(0.05, 0.02, 0.03, 0.04),
+    SE = c(0.01, 0.01, 0.01, 0.01),
+    P = c(5.7e-7, 0.04, 0.002, 0.0001)
+  )
+
+  # Keep duplicates to verify all three X:POS formats parse and align cleanly
+  out_dir <- file.path(withr::local_tempdir(), "rsid_chrx")
+  res <- tidyGWAS(
+    df,
+    dbsnp_path = syn_dbsnp,
+    build = "37",
+    allow_duplications = TRUE,
+    output_dir = out_dir
+  )
+  expect_valid_tidygwas_output(res, out_dir = out_dir, input_nrow = 4L)
+  expect_identical(nrow(res), 4L)
+  expect_identical(sum(res$RSID == "rs2300001" & res$CHR == "X"), 3L)
+  expect_identical(sum(res$RSID == "rs1000001" & res$CHR == "1"), 1L)
+})

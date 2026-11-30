@@ -210,3 +210,39 @@ test_that("add_freq_diff_flag() reports accurate counts when 0 variants are disc
   expect_true(any(grepl("Matched 5/6", msgs, fixed = TRUE)))
   expect_true(any(grepl("\\(0\\) variants with absolute allele frequency difference", msgs)))
 })
+
+test_that("repair_stats() never emits SE = 0 or NaN for boundary B/Z/P combinations", {
+  syn <- make_synthetic_sumstat("37") |>
+    dplyr::select(-SE)
+  syn$B[1L] <- 0
+  syn$P[1L] <- 1
+  # P = 0 with convert_p = 0 produces Z = Inf; SE must be NA_real_, not 0
+  syn$P[2L] <- 0
+
+  res <- repair_stats(syn)
+  expect_true(is.na(res$SE[1L]) && !is.nan(res$SE[1L]))
+  expect_true(is.na(res$SE[2L]) && !is.nan(res$SE[2L]))
+  expect_true(all(is.finite(res$SE[3:5]) & res$SE[3:5] > 0))
+
+  # Direct B = 0 with Z != 0 must also yield NA_real_ rather than SE = 0
+  syn_bz <- make_synthetic_sumstat("37") |>
+    dplyr::mutate(Z = B / SE) |>
+    dplyr::select(-SE)
+  syn_bz$B[1L] <- 0
+  res_bz <- repair_stats(syn_bz)
+  expect_true(is.na(res_bz$SE[1L]) && !is.nan(res_bz$SE[1L]))
+  expect_true(all(is.finite(res_bz$SE[-1L]) & res_bz$SE[-1L] > 0))
+})
+
+test_that("impute_N() warns and sets NA_integer_ instead of silently overflowing 32-bit int", {
+  syn <- make_synthetic_sumstat("37") |>
+    dplyr::select(-N) |>
+    dplyr::mutate(SE = c(1e-6, 0.02, 0.01, 0.01, 0.015))
+
+  expect_warning(
+    res <- impute_N(syn),
+    regexp = "exceeding 32-bit integer range"
+  )
+  expect_true(is.na(res$N[1L]))
+  expect_true(all(!is.na(res$N[-1L])))
+})

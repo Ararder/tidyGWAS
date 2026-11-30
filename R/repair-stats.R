@@ -18,30 +18,30 @@ repair_stats <- function(tbl, dbsnp_path, impute_freq = c("None", "EUR", "AMR", 
   impute_freq <- rlang::arg_match(impute_freq)
 
   # check if allele frequency should be repaired
-  if (impute_freq != "None" && is.null(impute_freq_file)) {
-    cli::cli_alert_info("Imputing allele frequency using 1000G data, using population: {impute_freq}")
-    df_eaf <- arrow::open_dataset(paste0(dbsnp_path, "/EAF_REF_1KG")) |>
-      dplyr::filter(.data[["ancestry"]] == impute_freq) |>
-      dplyr::select(CHR, POS_38 = POS, EffectAllele, OtherAllele, EAF) |>
-      dplyr::collect()
-    join_id <- c("CHR", "POS_38")
-    repair_eaf <- TRUE
-  } else if (!is.null(impute_freq_file)) {
-    cli::cli_alert_info("Imputing allele frequency using custom frequency file")
-    df_eaf <- arrow::read_parquet(impute_freq_file)
-    stopifnot(all(c("RSID", "EffectAllele", "OtherAllele", "EAF") %in% colnames(df_eaf)))
-    df_eaf <- dplyr::select(df_eaf, RSID, EffectAllele, OtherAllele, EAF)
-    join_id <- "RSID"
-    repair_eaf <- TRUE
-  } else {
-    repair_eaf <- FALSE
-  }
-
+  repair_eaf <- impute_freq != "None" || !is.null(impute_freq_file)
   if (repair_eaf && "EAF" %in% colnames(tbl)) {
     cli::cli_warn(
       "Skipping allele frequency imputation because {.field EAF} is already present in the input."
     )
+  } else if (repair_eaf && nrow(tbl) == 0L) {
+    tbl <- dplyr::mutate(tbl, EAF = double())
+    cli::cli_alert_success("Was able to add allele frequency for 0 / 0 SNPs")
   } else if (repair_eaf) {
+    if (impute_freq != "None" && is.null(impute_freq_file)) {
+      cli::cli_alert_info("Imputing allele frequency using 1000G data, using population: {impute_freq}")
+      df_eaf <- arrow::open_dataset(paste0(dbsnp_path, "/EAF_REF_1KG")) |>
+        dplyr::filter(.data[["ancestry"]] == impute_freq) |>
+        dplyr::select(CHR, POS_38 = POS, EffectAllele, OtherAllele, EAF) |>
+        dplyr::collect()
+      join_id <- c("CHR", "POS_38")
+    } else {
+      cli::cli_alert_info("Imputing allele frequency using custom frequency file")
+      df_eaf <- arrow::read_parquet(impute_freq_file)
+      stopifnot(all(c("RSID", "EffectAllele", "OtherAllele", "EAF") %in% colnames(df_eaf)))
+      df_eaf <- dplyr::select(df_eaf, RSID, EffectAllele, OtherAllele, EAF)
+      join_id <- "RSID"
+    }
+
     join_cols <- c(join_id, "EffectAllele", "OtherAllele")
     df_eaf <- dplyr::distinct(df_eaf, dplyr::pick(dplyr::all_of(join_cols)), .keep_all = TRUE)
     key_tbl <- dplyr::distinct(tbl, dplyr::pick(dplyr::all_of(join_cols)))
@@ -80,7 +80,10 @@ repair_stats <- function(tbl, dbsnp_path, impute_freq = c("None", "EUR", "AMR", 
   if(all(c("B", "Z") %in% colnames(tbl)) & !"SE" %in% colnames(tbl)) {
     cli::cli_alert_info("Found B and Z but not SE. Calculating SE using:
                         B / Z = SE")
-    tbl <- dplyr::mutate(tbl, SE = B / Z)
+    tbl <- dplyr::mutate(
+      tbl,
+      SE = dplyr::if_else(!is.finite(Z) | Z == 0 | B == 0, NA_real_, abs(B / Z))
+    )
   }
 
 
@@ -140,13 +143,17 @@ impute_N <- function(tbl) {
   stopifnot("EAF" %in% columns)
   stopifnot("SE" %in% columns)
 
-  tbl |>
-    dplyr::mutate(
-      MAF = dplyr::if_else(EAF > 0.5, 1 - EAF, EAF),
-      N = 4 / ((2 * MAF * (1 - MAF)) * SE^2),
-      N = as.integer(N)
-    ) |>
-    dplyr::select(-MAF)
+  maf <- dplyr::if_else(tbl$EAF > 0.5, 1 - tbl$EAF, tbl$EAF)
+  n_raw <- 4 / ((2 * maf * (1 - maf)) * tbl$SE^2)
+  overflow <- !is.na(n_raw) & (!is.finite(n_raw) | n_raw > .Machine$integer.max)
+  if (any(overflow)) {
+    cli::cli_warn(
+      "{sum(overflow)} variant(s) had imputed N exceeding 32-bit integer range and were set to NA."
+    )
+    n_raw[overflow] <- NA_real_
+  }
+
+  dplyr::mutate(tbl, N = as.integer(n_raw))
 }
 
 read_freq_ref <- function(flag_discrep_freq, dbsnp_path) {
@@ -157,6 +164,14 @@ read_freq_ref <- function(flag_discrep_freq, dbsnp_path) {
 }
 
 add_freq_diff_flag <- function(main, flag_discrep_freq, dbsnp_path) {
+  if (nrow(main) == 0L) {
+    main <- dplyr::mutate(main, discrep_freq = logical())
+    cli::cli_alert_info("Using allele frequencies from: {flag_discrep_freq}")
+    cli::cli_alert_success("Matched 0/0 variants with reference data allele frequency.")
+    cli::cli_alert_info("0% (0) variants with absolute allele frequency difference of >= 20%")
+    return(main)
+  }
+
   df_eaf <- read_freq_ref(flag_discrep_freq, dbsnp_path) |>
     dplyr::distinct(CHR, POS_38, EffectAllele, OtherAllele, .keep_all = TRUE)
 

@@ -152,3 +152,45 @@ test_that("meta-analysis correctly handles missing values in INFO and EAF across
   expect_equal(res$INFO, eaf_truth$INFO, tolerance = 1e-4)
   expect_equal(res$N, eaf_truth$N)
 })
+
+test_that("create_lake() + arrow::open_dataset() handles a lake mixing non-empty and 0-row tidyGWAS outputs", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn <- make_synthetic_sumstat("37")
+  syn_with_x <- dplyr::bind_rows(
+    syn,
+    dplyr::tibble(
+      CHR = "X", POS = 990000L, RSID = "rs2300001",
+      EffectAllele = "T", OtherAllele = "C",
+      B = 0.02, SE = 0.01, P = 0.0455, EAF = 0.30, N = 50000L
+    )
+  )
+
+  # 1. Non-empty trait (with chr X, so hive CHR is string) + 0-row trait opens with default open_dataset()
+  root_x <- withr::local_tempdir()
+  lake_x <- file.path(withr::local_tempdir(), "lake_x")
+  res_x <- tidyGWAS(syn_with_x, dbsnp_path = syn_dbsnp, output_dir = file.path(root_x, "trait_ok"))
+  res_0 <- tidyGWAS(dplyr::mutate(syn_with_x, SE = -1), dbsnp_path = syn_dbsnp, output_dir = file.path(root_x, "trait_empty"))
+  expect_identical(nrow(res_0), 0L)
+
+  create_lake(root_x, lake_x)
+  ds_x <- arrow::open_dataset(lake_x)
+  expect_identical(nrow(dplyr::collect(ds_x)), nrow(res_x))
+  expect_setequal(dplyr::collect(ds_x)$RSID, res_x$RSID)
+
+  # 2. Autosomal-only non-empty trait + 0-row trait with explicit utf8 CHR hive partition + meta_analyse()
+  root_auto <- withr::local_tempdir()
+  lake_auto <- file.path(withr::local_tempdir(), "lake_auto")
+  res_a1 <- tidyGWAS(syn, dbsnp_path = syn_dbsnp, output_dir = file.path(root_auto, "trait_a1"))
+  res_a2 <- tidyGWAS(syn, dbsnp_path = syn_dbsnp, output_dir = file.path(root_auto, "trait_a2"))
+  res_a0 <- tidyGWAS(dplyr::mutate(syn, SE = -1), dbsnp_path = syn_dbsnp, output_dir = file.path(root_auto, "trait_empty"))
+  expect_identical(nrow(res_a0), 0L)
+
+  create_lake(root_auto, lake_auto)
+  ds_auto <- arrow::open_dataset(
+    lake_auto,
+    partitioning = arrow::hive_partition(dataset_name = arrow::utf8(), CHR = arrow::utf8())
+  )
+  ma <- meta_analyse(ds_auto)
+  expect_identical(nrow(ma), nrow(res_a1))
+  expect_setequal(ma$RSID, res_a1$RSID)
+})

@@ -87,3 +87,74 @@ test_that("parse_input() validates invalid inputs", {
   expect_error(parse_input("nonexistent_file_path"))
   expect_error(parse_input())
 })
+
+test_that("parse_input() handles 0-row data frames cleanly", {
+  empty_df <- dplyr::slice(make_synthetic_sumstat("37"), 0L)
+  res <- parse_input(empty_df)
+  expect_identical(nrow(res$tbl), 0L)
+  expect_identical(res$tbl$rowid, integer())
+})
+
+test_that("prepare_input_columns() warns when column_names overrides existing columns and preserves swaps", {
+  df <- make_synthetic_sumstat("37") |>
+    dplyr::mutate(rowid = seq_len(dplyr::n()), BETA = B * 2, SAMPLE_N = N + 1L)
+
+  expect_warning(
+    prep <- prepare_input_columns(df, column_names = list(B = "BETA", N = "SAMPLE_N")),
+    regexp = "Dropping existing column"
+  )
+  expect_equal(prep$tbl$B, df$BETA)
+  expect_identical(prep$tbl$N, df$SAMPLE_N)
+
+  # Swapping two existing columns succeeds without warning
+  syn_with_id <- make_synthetic_sumstat("37") |>
+    dplyr::mutate(rowid = seq_len(dplyr::n()))
+  expect_no_warning(
+    prep_swap <- prepare_input_columns(
+      syn_with_id,
+      column_names = list(EffectAllele = "OtherAllele", OtherAllele = "EffectAllele")
+    )
+  )
+  expect_identical(prep_swap$tbl$EffectAllele, syn_with_id$OtherAllele)
+  expect_identical(prep_swap$tbl$OtherAllele, syn_with_id$EffectAllele)
+})
+
+test_that("select_correct_columns() safely handles character OR and character CaseN/ControlN", {
+  df_or <- make_synthetic_sumstat("37") |>
+    dplyr::mutate(OR = as.character(exp(B))) |>
+    dplyr::select(-B)
+  df_or$OR[1L] <- "."
+  df_or$OR[2L] <- "-1.5"
+
+  res_or <- select_correct_columns(df_or)
+  expect_true(is.na(res_or$B[1L]) && !is.nan(res_or$B[1L]))
+  expect_true(is.na(res_or$B[2L]) && !is.nan(res_or$B[2L]))
+  expect_equal(res_or$B[3:5], make_synthetic_sumstat("37")$B[3:5], tolerance = 1e-6)
+
+  df_n <- make_synthetic_sumstat("37") |>
+    dplyr::select(-N) |>
+    dplyr::mutate(CaseN = as.character(10000L), ControlN = as.character(20000L))
+  df_n$CaseN[1L] <- "."
+  res_n <- select_correct_columns(df_n)
+  expect_true(is.na(res_n$N[1L]))
+  expect_true(is.na(res_n$EffectiveN[1L]))
+  expect_equal(res_n$N[2:5], rep(30000, 4))
+})
+
+test_that("prepare_input_columns() rejects unnamed, duplicate-target, and duplicate-source column_names", {
+  df <- make_synthetic_sumstat("37") |>
+    dplyr::mutate(rowid = seq_len(dplyr::n()), BETA = B)
+
+  expect_error(
+    prepare_input_columns(df, column_names = list("BETA")),
+    regexp = "must be named"
+  )
+  expect_error(
+    prepare_input_columns(df, column_names = list(B = "BETA", B = "SE")),
+    regexp = "duplicate target"
+  )
+  expect_error(
+    prepare_input_columns(df, column_names = list(B = "BETA", Z = "BETA")),
+    regexp = "same source column"
+  )
+})

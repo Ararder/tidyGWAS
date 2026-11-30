@@ -66,7 +66,7 @@ validate_rsid <- function(tbl, filepath) {
     stop("`validate_rsid should only be run on data.frames without CHR and POS")
   }
 
-  tbl$RSID <- as.character(tbl$RSID)
+  tbl$RSID <- trimws(as.character(tbl$RSID))
   tbl <- flag_invalid_rsid(tbl)
   invalid_rsid_format <- dplyr::filter(tbl, invalid_rsid)
 
@@ -97,7 +97,7 @@ validate_rsid <- function(tbl, filepath) {
   # print results to user, if any rows have been parsed correctly
   if(nrow(without_rsid) > 0) {
     cli::cli_alert_info("Parsed format")
-    first_five_rows <- head(dplyr::select(without_rsid, RSID, CHR, POS, EffectAllele, OtherAllele), 5)
+    first_five_rows <- utils::head(dplyr::select(without_rsid, RSID, CHR, POS, EffectAllele, OtherAllele), 5)
     cli::cat_print(first_five_rows, file = stderr())
   }
 
@@ -231,7 +231,7 @@ validate_chr <- function(tbl) {
   valid_chr <- c(1:22, "X", "Y", "MT", "XY")
   dplyr::mutate(
     tbl,
-    CHR = as.character(CHR),
+    CHR = trimws(as.character(CHR)),
     CHR = stringr::str_to_upper(CHR),
     # can sometimes be chr22, or ch22
     CHR = stringr::str_remove(CHR, "CHR"),
@@ -251,7 +251,7 @@ validate_effectallele <- function(tbl) {
   possible_alleles <- c("A", "C","G","T")
   dplyr::mutate(
     tbl,
-    EffectAllele = stringr::str_to_upper(EffectAllele),
+    EffectAllele = stringr::str_to_upper(trimws(EffectAllele)),
     invalid_EffectAllele = dplyr::if_else(!EffectAllele %in% possible_alleles, TRUE, FALSE)
 
   )
@@ -263,7 +263,7 @@ validate_otherallele <- function(tbl) {
   possible_alleles <- c("A", "C","G","T")
   dplyr::mutate(
     tbl,
-    OtherAllele = stringr::str_to_upper(OtherAllele),
+    OtherAllele = stringr::str_to_upper(trimws(OtherAllele)),
     invalid_OtherAllele = dplyr::if_else(!OtherAllele %in% possible_alleles | OtherAllele == EffectAllele, TRUE, FALSE)
   )
 
