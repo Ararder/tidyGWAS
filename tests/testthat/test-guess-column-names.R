@@ -41,13 +41,13 @@ test_that("guess_names() detects and renames all standard GWAS format templates"
   )
 
   plink_glm_df <- dplyr::tibble(
-    `#CHROM` = character(), ID = character(), A1 = character(),
-    REF = character(), A1_FREQ = numeric(), `LOG(OR)_SE` = numeric(),
+    `#CHROM` = character(), POS = integer(), ID = character(), A1 = character(),
+    OMITTED = character(), A1_FREQ = numeric(), `LOG(OR)_SE` = numeric(),
     Z_STAT = numeric(), OBS_CT = integer()
   )
   expect_named(
     guess_names(plink_glm_df),
-    c("CHR", "RSID", "EffectAllele", "OtherAllele", "EAF", "SE", "Z", "N")
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "EAF", "SE", "Z", "N")
   )
 })
 
@@ -237,4 +237,40 @@ test_that("check_columns() aborts with informative message when column_names map
     tidyGWAS(tmp, dbsnp_path, column_names = names, output_dir = file.path(withr::local_tempdir(), "run")),
     "pop"
   )
+})
+
+test_that("guess_names() matches lowercase dictionary column names case-insensitively", {
+  syn <- make_synthetic_sumstat("37") |>
+    dplyr::rename(
+      chr = CHR, bp = POS, snp = RSID, a1 = EffectAllele, a2 = OtherAllele,
+      beta = B, se = SE, pval = P, af = EAF, n = N
+    )
+  out <- guess_names(syn)
+  expect_named(
+    out,
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "B", "SE", "P", "EAF", "N")
+  )
+})
+
+test_that("PLINK2 glm with OMITTED retains variants where A1 == REF", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn <- make_synthetic_sumstat("37")
+  plink2 <- dplyr::tibble(
+    `#CHROM` = syn$CHR,
+    POS = syn$POS,
+    ID = syn$RSID,
+    REF = c("A", "C", "G", "C", "G"),
+    ALT = c("G", "T", "A", "A", "C"),
+    A1 = syn$EffectAllele,
+    OMITTED = syn$OtherAllele,
+    A1_FREQ = syn$EAF,
+    OR = exp(syn$B),
+    `LOG(OR)_SE` = syn$SE,
+    Z_STAT = syn$B / syn$SE,
+    OBS_CT = syn$N,
+    P = syn$P
+  )
+  res <- tidyGWAS(plink2, dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "p2"))
+  expect_identical(nrow(res), 5L)
+  expect_setequal(res$RSID, syn$RSID)
 })

@@ -183,3 +183,24 @@ test_that("update_rsid() replaces merged RSIDs and writes updated_rsid.parquet",
   expect_identical(log_tbl$old_RSID, "rs9999001")
   expect_identical(log_tbl$RSID, "rs1000001")
 })
+
+test_that("RSID-only tidyGWAS normalizes mixed-case RSIDs before merged-RSID update and dbSNP join", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  df <- make_synthetic_sumstat("37") |>
+    dplyr::select(-CHR, -POS) |>
+    dplyr::mutate(RSID = c("RS9999001", "Rs1000002", "RS1000003", "rS1000005", "rs2100001"))
+
+  res <- tidyGWAS(df, dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "case_rs"))
+  expect_identical(nrow(res), 5L)
+  expect_setequal(res$RSID, make_synthetic_sumstat("37")$RSID)
+})
+
+test_that("infer_build() warns when 0 sampled SNPs match either GRCh37 or GRCh38", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  unmatched <- dplyr::mutate(make_synthetic_sumstat("37"), POS = POS + 777L)
+  expect_warning(
+    b <- infer_build(unmatched, dbsnp_path = syn_dbsnp),
+    regexp = "0 sampled SNPs matched"
+  )
+  expect_identical(b, "38")
+})

@@ -185,7 +185,14 @@ tidyGWAS <- function(
 
   chr_pos_available <- all(c("CHR", "POS") %in% colnames(tbl))
   aligned <- if (chr_pos_available) {
-    process_chrpos_track(tbl, build = build, dbsnp_path = dbsnp_path, filepaths = filepaths, convert_p = convert_p)
+    process_chrpos_track(
+      tbl,
+      build = build,
+      default_build = default_build,
+      dbsnp_path = dbsnp_path,
+      filepaths = filepaths,
+      convert_p = convert_p
+    )
   } else {
     process_rsid_track(
       tbl,
@@ -213,16 +220,26 @@ tidyGWAS <- function(
 
   # Part 3 (optional): Downstream QC / ancestry + Output ----------------------
   if (est_ancestry) {
-    cli::cli_h2("Estimating ancestry composition")
-    anc_res <- ancestry_comp(main, dbsnp_path)
-    data.table::fwrite(anc_res, fs::path(filepaths$base, "ancestry_estimates.tsv"), sep = "\t")
-    cli::cli_inform("printing top five ancestries")
-    cli::cat_print(head(anc_res))
+    if (!"EAF" %in% colnames(main)) {
+      cli::cli_abort("Cannot run `est_ancestry = TRUE` without an {.field EAF} column. Supply EAF or set `impute_freq`.")
+    }
+    if (nrow(main) == 0L) {
+      cli::cli_warn("Skipping ancestry composition estimation because 0 variants survived QC.")
+    } else {
+      cli::cli_h2("Estimating ancestry composition")
+      anc_res <- ancestry_comp(main, dbsnp_path)
+      data.table::fwrite(anc_res, fs::path(filepaths$base, "ancestry_estimates.tsv"), sep = "\t")
+      cli::cli_inform("printing top five ancestries")
+      cli::cat_print(head(anc_res))
+    }
   }
 
   identify_removed_rows(dplyr::select(main, rowid), filepaths)
 
   if (flag_discrep_freq != "None") {
+    if (!"EAF" %in% colnames(main)) {
+      cli::cli_abort("Cannot run `flag_discrep_freq` without an {.field EAF} column. Supply EAF or set `impute_freq`.")
+    }
     cli::cli_h2("7) Adding allele frequency discrepancies flag")
     main <- add_freq_diff_flag(main, flag_discrep_freq, dbsnp_path)
   }
@@ -312,7 +329,10 @@ validate_tidyGWAS_args <- function(
     }
   }
 
-  stopifnot(rlang::is_scalar_double(convert_p))
+  if (!(rlang::is_scalar_double(convert_p) || rlang::is_scalar_integer(convert_p)) ||
+      !is.finite(convert_p) || convert_p < 0 || convert_p > 1) {
+    cli::cli_abort("{.arg convert_p} must be a single finite number in [0, 1].", call = call)
+  }
   stopifnot(rlang::is_bool(repair_cols))
   stopifnot(rlang::is_bool(keep_columns))
   stopifnot(rlang::is_bool(allow_duplications))
@@ -322,10 +342,32 @@ validate_tidyGWAS_args <- function(
   invisible(TRUE)
 }
 
-process_chrpos_track <- function(tbl, build, dbsnp_path, filepaths, convert_p) {
+empty_aligned_tbl <- function() {
+  dplyr::tibble(
+    CHR = character(),
+    POS_38 = integer(),
+    POS_37 = integer(),
+    RSID = character(),
+    EffectAllele = character(),
+    OtherAllele = character(),
+    REF_37 = character(),
+    REF_38 = character(),
+    rowid = integer(),
+    no_dbsnp_entry = logical(),
+    incompat_alleles = logical()
+  )
+}
+
+process_chrpos_track <- function(tbl, build, default_build, dbsnp_path, filepaths, convert_p) {
   cli::cli_h3("4) Validating columns")
   main_callback <- make_callback(filepaths$removed_validate_chr_pos)
   tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
+
+  if (nrow(tbl) == 0L) {
+    inferred_build <- if (build == "NA") default_build else build
+    main <- apply_dbsnp_filter(empty_aligned_tbl(), filepaths)
+    return(list(main = main, inferred_build = inferred_build))
+  }
 
   cli::cli_h3("5) Adding RSID based on CHR:POS. Adding dbSNP based QC flags")
   inferred_build <- if (build == "NA") infer_build(tbl, dbsnp_path = dbsnp_path) else build
@@ -370,19 +412,7 @@ process_rsid_track <- function(
   }
 
   if (is.null(main)) {
-    main <- dplyr::tibble(
-      CHR = character(),
-      POS_38 = integer(),
-      POS_37 = integer(),
-      RSID = character(),
-      EffectAllele = character(),
-      OtherAllele = character(),
-      REF_37 = character(),
-      REF_38 = character(),
-      rowid = integer(),
-      no_dbsnp_entry = logical(),
-      incompat_alleles = logical()
-    )
+    main <- empty_aligned_tbl()
   }
 
   main <- apply_dbsnp_filter(main, filepaths)

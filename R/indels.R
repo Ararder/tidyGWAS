@@ -9,9 +9,10 @@ map_indels_dbsnp <- function(tbl, by = "chr:pos", dbsnp_path) {
   dset_37 <- arrow::open_dataset(p1)
   dset_38 <- arrow::open_dataset(p2)
 
-  if(by == "rsid") {
+  if (by == "rsid") {
     id  <- "RSID"
-    tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS")))
+    tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS"))) |>
+      dplyr::mutate(RSID = tolower(trimws(as.character(RSID))))
 
     # aligning to both builds
     cli::cli_inform("Getting information on GRCh37")

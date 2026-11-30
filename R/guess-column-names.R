@@ -84,9 +84,8 @@ count_matches <- function(cnames, fmt) {
 }
 
 find_match <- function(name, dict) {
-
-  names(dict)[purrr::map_lgl(dict, \(potential_col_names) name %in%  potential_col_names)]
-
+  upper_name <- toupper(name)
+  names(dict)[purrr::map_lgl(dict, \(potential_col_names) upper_name %in% potential_col_names)]
 }
 
 check_columns <- function(columns, df) {

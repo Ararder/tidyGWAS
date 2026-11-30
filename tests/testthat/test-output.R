@@ -29,3 +29,17 @@ test_that("setup_pipeline_paths() creates expected directory layout and rejects 
   expect_true(dir.exists(file.path(fp$base, "raw")))
   expect_error(setup_pipeline_paths(out_dir), "already exists")
 })
+
+test_that("write_finished_tidyGWAS() writes a readable empty hivestyle directory for 0-row outputs", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  no_match <- dplyr::mutate(make_synthetic_sumstat("37"), POS = POS + 777L)
+  out_dir <- file.path(withr::local_tempdir(), "empty_hive")
+
+  res <- suppressWarnings(
+    tidyGWAS(no_match, dbsnp_path = syn_dbsnp, output_format = "hivestyle", output_dir = out_dir)
+  )
+  expect_identical(nrow(res), 0L)
+  disk <- arrow::open_dataset(file.path(out_dir, "tidyGWAS_hivestyle")) |> dplyr::collect()
+  expect_identical(nrow(disk), 0L)
+  expect_identical(colnames(disk), colnames(res))
+})

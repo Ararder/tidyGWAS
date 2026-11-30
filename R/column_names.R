@@ -97,9 +97,10 @@ formats <- list(
   ),
   plink_glm = list(
     CHR = "#CHROM",
+    POS = "POS",
     RSID = "ID",
     EffectAllele = "A1",
-    OtherAllele = "REF",
+    OtherAllele = "OMITTED",
     EAF = "A1_FREQ",
     SE = "LOG(OR)_SE",
     Z = "Z_STAT",
@@ -194,7 +195,9 @@ colname_dict <- list(
     "ALT_ALLELE",
     "A_0",
     "NONCODED_ALLELE",
-    "HM_OTHER_ALLELE"
+    "HM_OTHER_ALLELE",
+    "OMITTED",
+    "AX"
   ),
   B = c(
     "BETA",

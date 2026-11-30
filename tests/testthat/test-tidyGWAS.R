@@ -285,3 +285,80 @@ test_that("min_EAF logs removed rows so identify_removed_rows() accounts for the
   expect_true(file.exists(rem_file))
   expect_identical(arrow::read_parquet(rem_file)$rowid, 3L)
 })
+
+test_that("tidyGWAS() handles empty SNP/main tracks cleanly (0-row, indel-only, all-filtered)", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  base_snps <- make_synthetic_sumstat("37")
+  base_indels <- dplyr::tibble(
+    CHR = c("1", "1", "21"),
+    POS = c(700000L, 800000L, 16000000L),
+    RSID = c("rs3000001", "rs3000002", "rs3000003"),
+    EffectAllele = c("AT", "C", "TGA"),
+    OtherAllele = c("A", "CG", "T"),
+    B = c(0.03, -0.02, 0.04),
+    SE = c(0.01, 0.01, 0.01),
+    P = c(0.0027, 0.0455, 6.3e-5),
+    EAF = c(0.20, 0.30, 0.20),
+    N = c(50000L, 50000L, 50000L)
+  )
+
+  # 0-row input
+  res_0 <- tidyGWAS(dplyr::slice(base_snps, 0L), dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "zero"))
+  expect_identical(nrow(res_0), 0L)
+
+  # Indel-only input under keep, qc, and remove
+  res_ik <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "keep", output_dir = file.path(withr::local_tempdir(), "ik"))
+  expect_identical(nrow(res_ik), 3L)
+  expect_true(all(res_ik$indel))
+
+  res_iq <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "qc", output_dir = file.path(withr::local_tempdir(), "iq"))
+  expect_identical(nrow(res_iq), 3L)
+  expect_setequal(res_iq$RSID, base_indels$RSID)
+
+  res_ir <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "remove", output_dir = file.path(withr::local_tempdir(), "ir"))
+  expect_identical(nrow(res_ir), 0L)
+
+  # All rows filtered by min_EAF, validation, and mixed critical NAs
+  res_meaf <- tidyGWAS(dplyr::mutate(base_snps, EAF = 0.01), dbsnp_path = syn_dbsnp, min_EAF = 0.20, output_dir = file.path(withr::local_tempdir(), "meaf"))
+  expect_identical(nrow(res_meaf), 0L)
+
+  res_badse <- tidyGWAS(dplyr::mutate(base_snps, SE = -1), dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "badse"))
+  expect_identical(nrow(res_badse), 0L)
+
+  mixed_na <- dplyr::slice(base_snps, 1:2)
+  mixed_na$CHR[1L] <- NA_character_
+  mixed_na$POS[2L] <- NA_integer_
+  res_na <- tidyGWAS(mixed_na, dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "mna"))
+  expect_identical(nrow(res_na), 0L)
+})
+
+test_that("tidyGWAS() validates convert_p bounds and EAF requirements for est_ancestry and flag_discrep_freq", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn_tbl <- make_synthetic_sumstat("37")
+
+  expect_error(
+    tidyGWAS(syn_tbl, dbsnp_path = syn_dbsnp, convert_p = -1, output_dir = file.path(withr::local_tempdir(), "negp")),
+    regexp = "convert_p"
+  )
+  # Integer 0L is accepted cleanly
+  res_0l <- tidyGWAS(syn_tbl, dbsnp_path = syn_dbsnp, convert_p = 0L, output_dir = file.path(withr::local_tempdir(), "intp"))
+  expect_identical(nrow(res_0l), 5L)
+
+  no_eaf <- dplyr::select(syn_tbl, -EAF)
+  expect_error(
+    tidyGWAS(no_eaf, dbsnp_path = syn_dbsnp, est_ancestry = TRUE, output_dir = file.path(withr::local_tempdir(), "noeaf_anc")),
+    regexp = "EAF"
+  )
+  expect_error(
+    tidyGWAS(no_eaf, dbsnp_path = syn_dbsnp, flag_discrep_freq = "EUR", output_dir = file.path(withr::local_tempdir(), "noeaf_fl")),
+    regexp = "EAF"
+  )
+
+  # 0 surviving variants with est_ancestry = TRUE warns and skips cleanly
+  no_match <- dplyr::mutate(syn_tbl, POS = POS + 777L)
+  expect_warning(
+    res_anc0 <- tidyGWAS(no_match, dbsnp_path = syn_dbsnp, build = "37", est_ancestry = TRUE, output_dir = file.path(withr::local_tempdir(), "anc0")),
+    regexp = "0 variants survived"
+  )
+  expect_identical(nrow(res_anc0), 0L)
+})

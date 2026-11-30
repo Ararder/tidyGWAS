@@ -64,7 +64,7 @@ parse_input <- function(tbl, ...) {
 
 
   if (!"rowid" %in% colnames(gwas)) {
-    gwas$rowid <- 1:nrow(gwas)
+    gwas$rowid <- seq_len(nrow(gwas))
   }
 
   list("tbl" = dplyr::tibble(gwas), "filename" = filename, "md5" = md5)
@@ -137,6 +137,16 @@ prepare_input_columns <- function(
     tbl <- guess_names(tbl)
   } else {
     check_columns(column_names, tbl)
+    overwritten <- intersect(
+      setdiff(names(column_names), unname(unlist(column_names))),
+      colnames(tbl)
+    )
+    if (length(overwritten) > 0L) {
+      cli::cli_warn(
+        "Dropping existing column(s) {.val {overwritten}} because {.arg column_names} maps another column to the same name."
+      )
+      tbl <- dplyr::select(tbl, -dplyr::all_of(overwritten))
+    }
     tbl <- dplyr::rename(tbl, !!!column_names)
     tbl <- guess_names(tbl)
   }
@@ -201,7 +211,11 @@ select_correct_columns <- function(tbl) {
   tbl <- dplyr::select(tbl, dplyr::any_of(valid_column_names))
 
   cli::cli_h3("Checking for columns with all NA")
-  na_cols <- colnames(tbl)[colSums(is.na(tbl)) == nrow(tbl)]
+  na_cols <- if (nrow(tbl) > 0L) {
+    colnames(tbl)[vapply(tbl, \(x) all(is.na(x)), logical(1L))]
+  } else {
+    character()
+  }
   tbl <- dplyr::select(tbl, -dplyr::all_of(na_cols))
 
   if (length(na_cols) > 0) {
@@ -227,8 +241,9 @@ select_correct_columns <- function(tbl) {
     cli::cli_alert_info(
       "Found OR but not BETA. converting to B using {.code base::log(OR)}"
     )
-    tbl <- dplyr::mutate(tbl, B = log(OR)) |>
-      dplyr::select(-OR)
+    or_num <- suppressWarnings(as.double(tbl$OR))
+    tbl$B <- dplyr::if_else(!is.na(or_num) & or_num > 0, suppressWarnings(log(or_num)), NA_real_)
+    tbl <- dplyr::select(tbl, -OR)
   }
 
   if ("OR" %in% colnames(tbl) & "B" %in% colnames(tbl)) {
@@ -237,24 +252,24 @@ select_correct_columns <- function(tbl) {
   }
 
   # handle N ----------------------------------------------------------------
-  if (
-    all(c("CaseN", "ControlN") %in% colnames(tbl)) &
-      !"EffectiveN" %in% colnames(tbl)
-  ) {
-    cli::cli_alert_info(
-      "Found CaseN and ControlN, and no effective N:
-                        Calculating EffectiveN by {.code EffectiveN = 4 / (1 / ControlN + 1 / CaseN)}"
-    )
-    tbl$EffectiveN <- round(4 / (1 / tbl$ControlN + 1 / tbl$CaseN))
-  }
+  if (all(c("CaseN", "ControlN") %in% colnames(tbl))) {
+    case_num <- suppressWarnings(as.double(tbl$CaseN))
+    ctrl_num <- suppressWarnings(as.double(tbl$ControlN))
 
-  if (
-    all(c("CaseN", "ControlN") %in% colnames(tbl)) & !"N" %in% colnames(tbl)
-  ) {
-    cli::cli_alert_info(
-      "Found CaseN and ControlN, Calculating N by {.code N = ControlN + CaseN}"
-    )
-    tbl$N <- tbl$CaseN + tbl$ControlN
+    if (!"EffectiveN" %in% colnames(tbl)) {
+      cli::cli_alert_info(
+        "Found CaseN and ControlN, and no effective N:
+                          Calculating EffectiveN by {.code EffectiveN = 4 / (1 / ControlN + 1 / CaseN)}"
+      )
+      tbl$EffectiveN <- round(4 / (1 / ctrl_num + 1 / case_num))
+    }
+
+    if (!"N" %in% colnames(tbl)) {
+      cli::cli_alert_info(
+        "Found CaseN and ControlN, Calculating N by {.code N = ControlN + CaseN}"
+      )
+      tbl$N <- case_num + ctrl_num
+    }
   }
 
   if (!"N" %in% colnames(tbl)) {

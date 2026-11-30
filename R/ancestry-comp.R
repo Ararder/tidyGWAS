@@ -46,6 +46,9 @@ ancestry_comp <- function(tbl, dbsnp_path, min_cor = 0.4, sum_to_one=TRUE) {
   correction <- data$correction
   freq <- data$gwas_freq
   X0 <- data$ref_freq
+  if (length(freq) < 2L) {
+    cli::cli_abort("Too few variants ({length(freq)}) matched ancestry reference data to estimate ancestry composition.")
+  }
   if (mean(stats::cor(X0, freq)) < -0.2) {
     cli::cli_abort("Frequencies seem all reversed; switch reference allele?")
   }

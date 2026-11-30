@@ -80,7 +80,7 @@ repair_stats <- function(tbl, dbsnp_path, impute_freq = c("None", "EUR", "AMR", 
   if(all(c("B", "Z") %in% colnames(tbl)) & !"SE" %in% colnames(tbl)) {
     cli::cli_alert_info("Found B and Z but not SE. Calculating SE using:
                         B / Z = SE")
-    tbl <- dplyr::mutate(tbl, SE = B / Z)
+    tbl <- dplyr::mutate(tbl, SE = dplyr::if_else(Z == 0, NA_real_, abs(B / Z)))
   }
 
 
@@ -140,13 +140,17 @@ impute_N <- function(tbl) {
   stopifnot("EAF" %in% columns)
   stopifnot("SE" %in% columns)
 
-  tbl |>
-    dplyr::mutate(
-      MAF = dplyr::if_else(EAF > 0.5, 1 - EAF, EAF),
-      N = 4 / ((2 * MAF * (1 - MAF)) * SE^2),
-      N = as.integer(N)
-    ) |>
-    dplyr::select(-MAF)
+  maf <- dplyr::if_else(tbl$EAF > 0.5, 1 - tbl$EAF, tbl$EAF)
+  n_raw <- 4 / ((2 * maf * (1 - maf)) * tbl$SE^2)
+  overflow <- !is.na(n_raw) & (!is.finite(n_raw) | n_raw > .Machine$integer.max)
+  if (any(overflow)) {
+    cli::cli_warn(
+      "{sum(overflow)} variant(s) had imputed N exceeding 32-bit integer range and were set to NA."
+    )
+    n_raw[overflow] <- NA_real_
+  }
+
+  dplyr::mutate(tbl, N = as.integer(n_raw))
 }
 
 read_freq_ref <- function(flag_discrep_freq, dbsnp_path) {

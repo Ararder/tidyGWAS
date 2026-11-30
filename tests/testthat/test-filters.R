@@ -82,3 +82,21 @@ test_that("remove_duplicates() keeps the smaller numeric P-value when P is a cha
   expect_equal(row1$P, 5e-10)
   expect_equal(row1$B, 0.09)
 })
+
+test_that("filter_min_eaf() compares character EAF values numerically, not lexicographically", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  df <- make_synthetic_sumstat("37") |>
+    dplyr::mutate(EAF = as.character(EAF))
+  df$EAF[1L] <- "0.5e-3" # numerically 0.0005 < 0.20, but lexicographically between "0.2" and "0.8"
+  df$EAF[3L] <- "."
+
+  res <- tidyGWAS(
+    df,
+    dbsnp_path = syn_dbsnp,
+    min_EAF = 0.20,
+    output_dir = file.path(withr::local_tempdir(), "mineaf_char")
+  )
+  expect_false("rs1000001" %in% res$RSID)
+  expect_false("rs1000003" %in% res$RSID)
+  expect_identical(nrow(res), 3L)
+})
