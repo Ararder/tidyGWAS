@@ -142,27 +142,28 @@ detect_indels <- function(tbl, indel_strategy, filepaths, convert_p, dbsnp_path)
       convert_p = convert_p
     )
 
-    if(all(c("CHR","POS") %in% colnames(indels))) {
-      match_by <- "chr:pos"
-    } else {
-      match_by <- "rsid"
+    if (nrow(indels) > 0L) {
+      if (all(c("CHR", "POS") %in% colnames(indels))) {
+        match_by <- "chr:pos"
+      } else {
+        match_by <- "rsid"
+      }
+
+      indels_qc <- map_indels_dbsnp(
+        indels,
+        by = match_by,
+        dbsnp_path = dbsnp_path
+      )
+      rm_rows <- dplyr::anti_join(indels, indels_qc, by = "rowid")
+
+      if (!is.null(rm_rows)) {
+        arrow::write_parquet(rm_rows, filepaths$removed_indels)
+        cli::cli_alert_warning("Removed {nrow(rm_rows)} rows when matching indels to dbSNP")
+        cli::cli_inform("{.file {filepaths$removed_indels}}")
+      }
+
+      indels <- indels_qc
     }
-
-
-    indels_qc <- map_indels_dbsnp(
-      indels,
-      by = match_by,
-      dbsnp_path = dbsnp_path
-    )
-    rm_rows <- dplyr::anti_join(indels, indels_qc, by = "rowid")
-
-    if(!is.null(rm_rows)) {
-      arrow::write_parquet(rm_rows, filepaths$removed_indels)
-      cli::cli_alert_warning("Removed {nrow(rm_rows)} rows when matching indels to dbSNP")
-      cli::cli_inform("{.file {filepaths$removed_indels}}")
-    }
-
-    indels <- indels_qc
 
 
   }

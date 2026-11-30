@@ -18,6 +18,10 @@ utils::globalVariables(c(
 #' }
 infer_build <- function(tbl, dbsnp_path, n_snps = 10000) {
   stopifnot("Need 'CHR' and 'POS' in tbl" = all(c("CHR", "POS") %in% colnames(tbl)))
+  if (nrow(tbl) == 0L) {
+    cli::cli_warn("0 rows provided to `infer_build()`; defaulting inferred build to {.val 38}.")
+    return("38")
+  }
   cli::cli_alert_info("Inferring build by matching {n_snps} rows to GRCh37 and GRCh38")
 
   # try with only CHR 21 (smallest chrom, so much faster)
@@ -257,7 +261,11 @@ update_rsid <- function(tbl, filepath, dbsnp_path) {
     return(tbl)
   }
 
-  tbl <- dplyr::mutate(tbl, RSID = tolower(trimws(as.character(RSID))))
+  tbl <- dplyr::mutate(
+    tbl,
+    RSID = trimws(as.character(RSID)),
+    RSID = dplyr::if_else(grepl("^rs", RSID, ignore.case = TRUE), tolower(RSID), RSID)
+  )
   dset <- arrow::open_dataset(paste(
     dbsnp_path,
     "refsnp-merged/part-0.parquet",

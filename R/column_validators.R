@@ -97,7 +97,7 @@ validate_rsid <- function(tbl, filepath) {
   # print results to user, if any rows have been parsed correctly
   if(nrow(without_rsid) > 0) {
     cli::cli_alert_info("Parsed format")
-    first_five_rows <- head(dplyr::select(without_rsid, RSID, CHR, POS, EffectAllele, OtherAllele), 5)
+    first_five_rows <- utils::head(dplyr::select(without_rsid, RSID, CHR, POS, EffectAllele, OtherAllele), 5)
     cli::cat_print(first_five_rows, file = stderr())
   }
 

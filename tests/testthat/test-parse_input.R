@@ -140,3 +140,21 @@ test_that("select_correct_columns() safely handles character OR and character Ca
   expect_true(is.na(res_n$EffectiveN[1L]))
   expect_equal(res_n$N[2:5], rep(30000, 4))
 })
+
+test_that("prepare_input_columns() rejects unnamed, duplicate-target, and duplicate-source column_names", {
+  df <- make_synthetic_sumstat("37") |>
+    dplyr::mutate(rowid = seq_len(dplyr::n()), BETA = B)
+
+  expect_error(
+    prepare_input_columns(df, column_names = list("BETA")),
+    regexp = "must be named"
+  )
+  expect_error(
+    prepare_input_columns(df, column_names = list(B = "BETA", B = "SE")),
+    regexp = "duplicate target"
+  )
+  expect_error(
+    prepare_input_columns(df, column_names = list(B = "BETA", Z = "BETA")),
+    regexp = "same source column"
+  )
+})

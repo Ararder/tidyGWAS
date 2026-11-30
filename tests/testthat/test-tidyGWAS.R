@@ -286,7 +286,7 @@ test_that("min_EAF logs removed rows so identify_removed_rows() accounts for the
   expect_identical(arrow::read_parquet(rem_file)$rowid, 3L)
 })
 
-test_that("tidyGWAS() handles empty SNP/main tracks cleanly (0-row, indel-only, all-filtered)", {
+test_that("tidyGWAS() preserves full schema and invariants across all empty/0-row exit stages", {
   syn_dbsnp <- make_synthetic_dbsnp()
   base_snps <- make_synthetic_sumstat("37")
   base_indels <- dplyr::tibble(
@@ -302,43 +302,102 @@ test_that("tidyGWAS() handles empty SNP/main tracks cleanly (0-row, indel-only, 
     N = c(50000L, 50000L, 50000L)
   )
 
-  # 0-row input
-  res_0 <- tidyGWAS(dplyr::slice(base_snps, 0L), dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "zero"))
+  # Reference non-empty run defines the canonical output schema
+  ref_dir <- file.path(withr::local_tempdir(), "ref")
+  ref_res <- tidyGWAS(base_snps, dbsnp_path = syn_dbsnp, output_dir = ref_dir)
+  expect_valid_tidygwas_output(ref_res, out_dir = ref_dir, input_nrow = 5L)
+
+  # All-stage 0-row matrix: every exit stage must match ref_res schema & types exactly
+  zero_dir <- file.path(withr::local_tempdir(), "zero")
+  res_0 <- tidyGWAS(dplyr::slice(base_snps, 0L), dbsnp_path = syn_dbsnp, output_dir = zero_dir)
   expect_identical(nrow(res_0), 0L)
+  expect_valid_tidygwas_output(res_0, out_dir = zero_dir, input_nrow = 0L, reference_schema = ref_res)
+
+  # 0-row input with character stat columns (validate_sumstat returns early) must still coerce types
+  char_0 <- dplyr::slice(base_snps, 0L) |>
+    dplyr::mutate(B = character(), SE = character(), P = character(), EAF = character(), N = character())
+  char0_dir <- file.path(withr::local_tempdir(), "char0")
+  res_char0 <- tidyGWAS(char_0, dbsnp_path = syn_dbsnp, output_dir = char0_dir)
+  expect_identical(nrow(res_char0), 0L)
+  expect_valid_tidygwas_output(res_char0, out_dir = char0_dir, input_nrow = 0L, reference_schema = ref_res)
 
   # Indel-only input under keep, qc, and remove
-  res_ik <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "keep", output_dir = file.path(withr::local_tempdir(), "ik"))
+  ik_dir <- file.path(withr::local_tempdir(), "ik")
+  res_ik <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "keep", output_dir = ik_dir)
   expect_identical(nrow(res_ik), 3L)
   expect_true(all(res_ik$indel))
+  expect_valid_tidygwas_output(res_ik, out_dir = ik_dir, input_nrow = 3L, reference_schema = ref_res)
 
-  res_iq <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "qc", output_dir = file.path(withr::local_tempdir(), "iq"))
+  iq_dir <- file.path(withr::local_tempdir(), "iq")
+  res_iq <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "qc", output_dir = iq_dir)
   expect_identical(nrow(res_iq), 3L)
   expect_setequal(res_iq$RSID, base_indels$RSID)
+  expect_valid_tidygwas_output(res_iq, out_dir = iq_dir, input_nrow = 3L, reference_schema = ref_res)
 
-  res_ir <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "remove", output_dir = file.path(withr::local_tempdir(), "ir"))
+  ir_dir <- file.path(withr::local_tempdir(), "ir")
+  res_ir <- tidyGWAS(base_indels, dbsnp_path = syn_dbsnp, indel_strategy = "remove", output_dir = ir_dir)
   expect_identical(nrow(res_ir), 0L)
+  expect_valid_tidygwas_output(res_ir, out_dir = ir_dir, input_nrow = 3L, reference_schema = ref_res)
 
-  # All rows filtered by min_EAF, validation, and mixed critical NAs
-  res_meaf <- tidyGWAS(dplyr::mutate(base_snps, EAF = 0.01), dbsnp_path = syn_dbsnp, min_EAF = 0.20, output_dir = file.path(withr::local_tempdir(), "meaf"))
+  # All rows filtered by min_EAF, validation (SE = -1), mixed critical NAs, and RSID-only validation
+  meaf_dir <- file.path(withr::local_tempdir(), "meaf")
+  res_meaf <- tidyGWAS(dplyr::mutate(base_snps, EAF = 0.01), dbsnp_path = syn_dbsnp, min_EAF = 0.20, output_dir = meaf_dir)
   expect_identical(nrow(res_meaf), 0L)
+  expect_valid_tidygwas_output(res_meaf, out_dir = meaf_dir, input_nrow = 5L, reference_schema = ref_res)
 
-  res_badse <- tidyGWAS(dplyr::mutate(base_snps, SE = -1), dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "badse"))
+  badse_dir <- file.path(withr::local_tempdir(), "badse")
+  res_badse <- tidyGWAS(dplyr::mutate(base_snps, SE = -1), dbsnp_path = syn_dbsnp, output_dir = badse_dir)
   expect_identical(nrow(res_badse), 0L)
+  expect_valid_tidygwas_output(res_badse, out_dir = badse_dir, input_nrow = 5L, reference_schema = ref_res)
 
   mixed_na <- dplyr::slice(base_snps, 1:2)
   mixed_na$CHR[1L] <- NA_character_
   mixed_na$POS[2L] <- NA_integer_
-  res_na <- tidyGWAS(mixed_na, dbsnp_path = syn_dbsnp, output_dir = file.path(withr::local_tempdir(), "mna"))
+  mna_dir <- file.path(withr::local_tempdir(), "mna")
+  res_na <- tidyGWAS(mixed_na, dbsnp_path = syn_dbsnp, output_dir = mna_dir)
   expect_identical(nrow(res_na), 0L)
+  expect_valid_tidygwas_output(res_na, out_dir = mna_dir, input_nrow = 2L, reference_schema = ref_res)
+
+  rsid_badse_dir <- file.path(withr::local_tempdir(), "rsid_badse")
+  rsid_badse <- dplyr::select(base_snps, -CHR, -POS) |> dplyr::mutate(SE = -1)
+  res_rsid0 <- tidyGWAS(rsid_badse, dbsnp_path = syn_dbsnp, output_dir = rsid_badse_dir)
+  expect_identical(nrow(res_rsid0), 0L)
+  expect_valid_tidygwas_output(res_rsid0, out_dir = rsid_badse_dir, input_nrow = 5L, reference_schema = ref_res)
+
+  # Early 0-row exit (SE = -1, before repair_ids) must work cleanly with est_ancestry = TRUE & flag_discrep_freq
+  ref_fl_dir <- file.path(withr::local_tempdir(), "ref_fl")
+  ref_fl <- tidyGWAS(base_snps, dbsnp_path = syn_dbsnp, flag_discrep_freq = "EUR", output_dir = ref_fl_dir)
+  anc_early_dir <- file.path(withr::local_tempdir(), "anc_early")
+  expect_warning(
+    res_anc_early <- tidyGWAS(
+      dplyr::mutate(base_snps, SE = -1),
+      dbsnp_path = syn_dbsnp,
+      build = "37",
+      est_ancestry = TRUE,
+      flag_discrep_freq = "EUR",
+      output_dir = anc_early_dir
+    ),
+    regexp = "0 variants survived"
+  )
+  expect_identical(nrow(res_anc_early), 0L)
+  expect_valid_tidygwas_output(res_anc_early, out_dir = anc_early_dir, input_nrow = 5L, reference_schema = ref_fl)
 })
 
-test_that("tidyGWAS() validates convert_p bounds and EAF requirements for est_ancestry and flag_discrep_freq", {
+test_that("tidyGWAS() validates convert_p, min_EAF, and EAF requirements for est_ancestry and flag_discrep_freq", {
   syn_dbsnp <- make_synthetic_dbsnp()
   syn_tbl <- make_synthetic_sumstat("37")
 
   expect_error(
     tidyGWAS(syn_tbl, dbsnp_path = syn_dbsnp, convert_p = -1, output_dir = file.path(withr::local_tempdir(), "negp")),
     regexp = "convert_p"
+  )
+  expect_error(
+    tidyGWAS(syn_tbl, dbsnp_path = syn_dbsnp, min_EAF = NA_real_, output_dir = file.path(withr::local_tempdir(), "naeaf")),
+    regexp = "min_EAF"
+  )
+  expect_error(
+    tidyGWAS(syn_tbl, dbsnp_path = syn_dbsnp, min_EAF = NaN, output_dir = file.path(withr::local_tempdir(), "naneaf")),
+    regexp = "min_EAF"
   )
   # Integer 0L is accepted cleanly
   res_0l <- tidyGWAS(syn_tbl, dbsnp_path = syn_dbsnp, convert_p = 0L, output_dir = file.path(withr::local_tempdir(), "intp"))
@@ -354,11 +413,57 @@ test_that("tidyGWAS() validates convert_p bounds and EAF requirements for est_an
     regexp = "EAF"
   )
 
-  # 0 surviving variants with est_ancestry = TRUE warns and skips cleanly
+  # 0 surviving variants at dbSNP with est_ancestry = TRUE warns and skips cleanly
   no_match <- dplyr::mutate(syn_tbl, POS = POS + 777L)
   expect_warning(
     res_anc0 <- tidyGWAS(no_match, dbsnp_path = syn_dbsnp, build = "37", est_ancestry = TRUE, output_dir = file.path(withr::local_tempdir(), "anc0")),
     regexp = "0 variants survived"
   )
   expect_identical(nrow(res_anc0), 0L)
+})
+
+test_that("tidyGWAS() deduplicates ChrPos variants that only become duplicates after normalization", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn <- make_synthetic_sumstat("37")
+  dup_row <- dplyr::slice(syn, 1L) |>
+    dplyr::mutate(CHR = "chr1", EffectAllele = " g ", OtherAllele = " a ", P = 0.5)
+  tbl_in <- dplyr::bind_rows(syn, dup_row)
+
+  out_dir <- file.path(withr::local_tempdir(), "post_norm_dup")
+  res <- tidyGWAS(tbl_in, dbsnp_path = syn_dbsnp, allow_duplications = FALSE, output_dir = out_dir)
+  expect_valid_tidygwas_output(res, out_dir = out_dir, input_nrow = 6L)
+  expect_identical(nrow(res), 5L)
+  expect_identical(sum(res$RSID == "rs1000001"), 1L)
+  expect_false(any(res$multi_allelic))
+})
+
+test_that("tidyGWAS() handles RSID-only integer RSIDs with indels and all-invalid indels under qc", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  # All indels fail validation (SE = -1) under indel_strategy = 'qc' -> skips map_indels_dbsnp cleanly
+  bad_indels <- dplyr::tibble(
+    CHR = "1", POS = 700000L, RSID = "rs3000001",
+    EffectAllele = "AT", OtherAllele = "A",
+    B = 0.03, SE = -1, P = 0.01, EAF = 0.20, N = 50000L
+  )
+  tbl_mix <- dplyr::bind_rows(make_synthetic_sumstat("37"), bad_indels)
+  out_qc <- file.path(withr::local_tempdir(), "bad_indel_qc")
+  res_qc <- tidyGWAS(tbl_mix, dbsnp_path = syn_dbsnp, indel_strategy = "qc", output_dir = out_qc)
+  expect_valid_tidygwas_output(res_qc, out_dir = out_qc, input_nrow = 6L)
+  expect_identical(nrow(res_qc), 5L)
+  expect_false(any(res_qc$indel))
+
+  # RSID-only with integer RSID and kept indel does not crash bind_rows on RSID type
+  rsid_int <- dplyr::tibble(
+    RSID = c(1000001L, 3000001L),
+    EffectAllele = c("G", "AT"),
+    OtherAllele = c("A", "A"),
+    B = c(0.05, 0.03),
+    SE = c(0.01, 0.01),
+    P = c(5.7e-7, 0.01)
+  )
+  out_int <- file.path(withr::local_tempdir(), "rsid_int_indel")
+  res_int <- tidyGWAS(rsid_int, dbsnp_path = syn_dbsnp, indel_strategy = "keep", output_dir = out_int)
+  expect_valid_tidygwas_output(res_int, out_dir = out_int, input_nrow = 2L)
+  expect_identical(nrow(res_int), 1L)
+  expect_true(res_int$indel)
 })

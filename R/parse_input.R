@@ -136,9 +136,22 @@ prepare_input_columns <- function(
   if (is.null(column_names)) {
     tbl <- guess_names(tbl)
   } else {
+    nm <- names(column_names)
+    if (is.null(nm) || any(is.na(nm) | nm == "")) {
+      cli::cli_abort("All entries in {.arg column_names} must be named with target tidyGWAS column names.")
+    }
+    if (anyDuplicated(nm)) {
+      dups <- unique(nm[duplicated(nm)])
+      cli::cli_abort("{.arg column_names} contains duplicate target column name(s): {.val {dups}}.")
+    }
+    src_vals <- unname(unlist(column_names))
+    if (length(src_vals) != length(column_names) || anyDuplicated(src_vals)) {
+      dups <- unique(src_vals[duplicated(src_vals)])
+      cli::cli_abort("{.arg column_names} maps the same source column more than once: {.val {dups}}.")
+    }
     check_columns(column_names, tbl)
     overwritten <- intersect(
-      setdiff(names(column_names), unname(unlist(column_names))),
+      setdiff(nm, src_vals),
       colnames(tbl)
     )
     if (length(overwritten) > 0L) {
@@ -201,7 +214,7 @@ select_correct_columns <- function(tbl) {
   )
 
   n_invalid_cols <- length(
-    colnames(tbl)[!colnames(tbl) %in% valid_column_names] > 0
+    colnames(tbl)[!colnames(tbl) %in% valid_column_names]
   )
   if (n_invalid_cols) {
     cli::cli_alert_danger(

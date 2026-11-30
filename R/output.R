@@ -23,6 +23,7 @@ setup_pipeline_paths <- function(outdir, filename) {
     "removed_missing_critical" =                 paste(pipeline_info, "removed_missing_critical.parquet", sep = "/"),
     "removed_min_eaf" =                          paste(pipeline_info, "removed_min_eaf.parquet", sep = "/"),
     "removed_duplicates" =                       paste(pipeline_info, "removed_duplicates.parquet", sep = "/"),
+    "removed_duplicates_post_norm" =             paste(pipeline_info, "removed_duplicates_post_norm.parquet", sep = "/"),
 
     "removed_invalid_rsid" =                     paste(pipeline_info, "removed_invalid_rsid.parquet", sep = "/"),
     "removed_validate_rsid" =                    paste(pipeline_info, "removed_validate_rsid_path.parquet", sep = "/"),
@@ -130,7 +131,7 @@ identify_removed_rows <- function(finished, filepaths) {
 
   files_in_dir <- list.files(
     paste0(filepaths$base, "/pipeline_info/"),
-    pattern = "*removed_*",
+    pattern = "^removed_.*\\.parquet$",
     full.names = TRUE
   )
 
