@@ -10,3 +10,5 @@ inst/doc
 docs
 /doc/
 /Meta/
+
+.env.local

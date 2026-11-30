@@ -12,3 +12,9 @@
 ^vignettes/articles$
 ^codecov\.yml$
 .devcontainer/*
+
+^AGENTS\.md$
+^CLAUDE\.md$
+^scripts$
+^eval$
+^\.env\.local$
