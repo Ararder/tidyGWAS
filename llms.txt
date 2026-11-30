@@ -81,20 +81,10 @@ million rows on a Macbook Pro M2.
 
 - [`meta_analyse()`](https://ararder.github.io/tidyGWAS/reference/meta_analyse.md)
   : Improved meta-analysis using tidyGWAS:ed files
-
 - [`create_lake()`](https://ararder.github.io/tidyGWAS/reference/create_lake.md)
   : Create a data lake in hivestyle format
-
-- [`deprec_meta_analyze()`](https://ararder.github.io/tidyGWAS/reference/deprec_meta_analyze.md)
-  :
-
-  Perform meta-analysis of GWAS summary statistics datasets cleaned by
-  tidyGWAS This function is depreciated. Use
-  [`meta_analyse()`](https://ararder.github.io/tidyGWAS/reference/meta_analyse.md)
-
 - [`align_to_ref()`](https://ararder.github.io/tidyGWAS/reference/align_to_ref.md)
   : Align EffectAllele to always be the reference genome allele
-
 - [`by_chrom()`](https://ararder.github.io/tidyGWAS/reference/by_chrom.md)
   : Meta analyse a chromosome, one at a time!
 

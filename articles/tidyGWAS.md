@@ -146,9 +146,9 @@ tidyGWAS(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 09:42:55.584461
+#> Starting at 2026-11-30 12:39:57.483183
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpFfqFt0/file1b8e1a583ebf
+#> ℹ Saving output in folder: /tmp/RtmpY5hLrr/file1adb32db87e4
 #> 
 #> 
 #> 
@@ -247,7 +247,7 @@ tidyGWAS(
 #> 
 #> ! Removed 21 rows with no dbSNP entry or with incompat alleles
 #> 
-#> /tmp/RtmpFfqFt0/file1b8e1a583ebf/pipeline_info/removed_nodbsnp.parquet
+#> /tmp/RtmpY5hLrr/file1adb32db87e4/pipeline_info/removed_nodbsnp.parquet
 #> 
 #> 
 #> ── 6) Repairing missings statistics columns if possible ──
@@ -274,26 +274,26 @@ tidyGWAS(
 #> 
 #> ℹ A total of 21 rows were removed
 #> 
-#> ℹ Total running time: 2.9s
+#> ℹ Total running time: 3.3s
 #> 
-#> Saving metadata from analysis to /tmp/RtmpFfqFt0/file1b8e1a583ebf/metadata.yaml
+#> Saving metadata from analysis to /tmp/RtmpY5hLrr/file1adb32db87e4/metadata.yaml
 #> # A tibble: 99,979 × 21
-#>    CHR   POS_37 EffectAllele OtherAllele rowid     B        P     SE  INFO CaseN
-#>    <chr>  <int> <chr>        <chr>       <int> <dbl>    <dbl>  <dbl> <dbl> <int>
-#>  1 6     2.75e7 C            T           77548 0.212 4.83e-39 0.0162 0.99  53386
-#>  2 6     2.81e7 T            C           36396 0.207 4.67e-38 0.016  1     53386
-#>  3 6     2.75e7 C            T           77992 0.206 7.92e-38 0.016  0.993 53386
-#>  4 6     2.78e7 T            C           67347 0.171 1.45e-32 0.0144 1     53386
-#>  5 6     2.63e7 T            C            7577 0.191 8.94e-30 0.0168 0.996 53386
-#>  6 6     3.08e7 G            A           26615 0.157 9.77e-28 0.0144 0.954 53386
-#>  7 6     2.83e7 C            T           91092 0.116 4.33e-27 0.0108 1.01  53386
-#>  8 6     2.64e7 C            T           84820 0.151 9.52e-27 0.0141 1     53386
-#>  9 6     3.11e7 C            T           17683 0.143 1.54e-25 0.0137 1     53386
-#> 10 6     3.03e7 A            G           71635 0.154 2.58e-25 0.0148 0.992 49683
+#>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
+#>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
+#>  1 6     27553317 27521096 rs358… C            T           0.212 0.0162 4.83e-39
+#>  2 6     28112999 28080777 rs681… T            C           0.207 0.016  4.67e-38
+#>  3 6     27512747 27480526 rs345… C            T           0.206 0.016  7.92e-38
+#>  4 6     27867494 27835272 rs200… T            C           0.171 0.0144 1.45e-32
+#>  5 6     26328125 26328353 rs341… T            C           0.191 0.0168 8.94e-30
+#>  6 6     30863418 30831195 rs313… G            A           0.157 0.0144 9.77e-28
+#>  7 6     28357531 28325308 rs692… C            T           0.116 0.0108 4.33e-27
+#>  8 6     26387318 26387546 rs935… C            T           0.151 0.0141 9.52e-27
+#>  9 6     31161533 31129310 rs775… C            T           0.143 0.0137 1.54e-25
+#> 10 6     30373050 30340827 rs313… A            G           0.154 0.0148 2.58e-25
 #> # ℹ 99,969 more rows
-#> # ℹ 11 more variables: ControlN <int>, EAF <dbl>, EffectiveN <int>, N <int>,
-#> #   POS_38 <int>, RSID <chr>, REF_37 <chr>, REF_38 <chr>, indel <lgl>,
-#> #   multi_allelic <lgl>, Z <dbl>
+#> # ℹ 12 more variables: EAF <dbl>, N <int>, CaseN <int>, ControlN <int>,
+#> #   EffectiveN <int>, Z <dbl>, INFO <dbl>, indel <lgl>, rowid <int>,
+#> #   multi_allelic <lgl>, REF_37 <chr>, REF_38 <chr>
 ```
 
 ### Manually setting column names
@@ -327,9 +327,9 @@ tryCatch(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 09:42:58.581058
+#> Starting at 2026-11-30 12:40:00.927053
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpFfqFt0/file1b8e1d50209e
+#> ℹ Saving output in folder: /tmp/RtmpY5hLrr/file1adb6ede11c6
 #> 
 #> 
 #> 
@@ -403,9 +403,9 @@ tidyGWAS(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 09:42:58.802778
+#> Starting at 2026-11-30 12:40:01.198199
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpFfqFt0/file1b8e2267ec5f
+#> ℹ Saving output in folder: /tmp/RtmpY5hLrr/file1adb3efd2478
 #> 
 #> 
 #> 
@@ -508,7 +508,7 @@ tidyGWAS(
 #> 
 #> ! Removed 21 rows with no dbSNP entry or with incompat alleles
 #> 
-#> /tmp/RtmpFfqFt0/file1b8e2267ec5f/pipeline_info/removed_nodbsnp.parquet
+#> /tmp/RtmpY5hLrr/file1adb3efd2478/pipeline_info/removed_nodbsnp.parquet
 #> 
 #> 
 #> ── 6) Repairing missings statistics columns if possible ──
@@ -535,26 +535,26 @@ tidyGWAS(
 #> 
 #> ℹ A total of 21 rows were removed
 #> 
-#> ℹ Total running time: 2.2s
+#> ℹ Total running time: 2.6s
 #> 
-#> Saving metadata from analysis to /tmp/RtmpFfqFt0/file1b8e2267ec5f/metadata.yaml
+#> Saving metadata from analysis to /tmp/RtmpY5hLrr/file1adb3efd2478/metadata.yaml
 #> # A tibble: 99,979 × 21
-#>    CHR   POS_37 EffectAllele OtherAllele rowid     B        P     SE  INFO CaseN
-#>    <chr>  <int> <chr>        <chr>       <int> <dbl>    <dbl>  <dbl> <dbl> <int>
-#>  1 6     2.75e7 C            T           77548 0.212 4.83e-39 0.0162 0.99  53386
-#>  2 6     2.81e7 T            C           36396 0.207 4.67e-38 0.016  1     53386
-#>  3 6     2.75e7 C            T           77992 0.206 7.92e-38 0.016  0.993 53386
-#>  4 6     2.78e7 T            C           67347 0.171 1.45e-32 0.0144 1     53386
-#>  5 6     2.63e7 T            C            7577 0.191 8.94e-30 0.0168 0.996 53386
-#>  6 6     3.08e7 G            A           26615 0.157 9.77e-28 0.0144 0.954 53386
-#>  7 6     2.83e7 C            T           91092 0.116 4.33e-27 0.0108 1.01  53386
-#>  8 6     2.64e7 C            T           84820 0.151 9.52e-27 0.0141 1     53386
-#>  9 6     3.11e7 C            T           17683 0.143 1.54e-25 0.0137 1     53386
-#> 10 6     3.03e7 A            G           71635 0.154 2.58e-25 0.0148 0.992 49683
+#>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
+#>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
+#>  1 6     27553317 27521096 rs358… C            T           0.212 0.0162 4.83e-39
+#>  2 6     28112999 28080777 rs681… T            C           0.207 0.016  4.67e-38
+#>  3 6     27512747 27480526 rs345… C            T           0.206 0.016  7.92e-38
+#>  4 6     27867494 27835272 rs200… T            C           0.171 0.0144 1.45e-32
+#>  5 6     26328125 26328353 rs341… T            C           0.191 0.0168 8.94e-30
+#>  6 6     30863418 30831195 rs313… G            A           0.157 0.0144 9.77e-28
+#>  7 6     28357531 28325308 rs692… C            T           0.116 0.0108 4.33e-27
+#>  8 6     26387318 26387546 rs935… C            T           0.151 0.0141 9.52e-27
+#>  9 6     31161533 31129310 rs775… C            T           0.143 0.0137 1.54e-25
+#> 10 6     30373050 30340827 rs313… A            G           0.154 0.0148 2.58e-25
 #> # ℹ 99,969 more rows
-#> # ℹ 11 more variables: ControlN <int>, EAF <dbl>, EffectiveN <int>, N <int>,
-#> #   POS_38 <int>, RSID <chr>, REF_37 <chr>, REF_38 <chr>, indel <lgl>,
-#> #   multi_allelic <lgl>, Z <dbl>
+#> # ℹ 12 more variables: EAF <dbl>, N <int>, CaseN <int>, ControlN <int>,
+#> #   EffectiveN <int>, Z <dbl>, INFO <dbl>, indel <lgl>, rowid <int>,
+#> #   multi_allelic <lgl>, REF_37 <chr>, REF_38 <chr>
 ```
 
 #### Output files
@@ -564,7 +564,7 @@ tidyGWAS returns all its output in a directory.
 ``` r
 
 fs::dir_tree(out)
-#> /tmp/RtmpFfqFt0/file1b8e2267ec5f
+#> /tmp/RtmpY5hLrr/file1adb3efd2478
 #> ├── metadata.yaml
 #> ├── pipeline_info
 #> │   ├── removed_nodbsnp.parquet
