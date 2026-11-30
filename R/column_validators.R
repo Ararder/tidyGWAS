@@ -24,10 +24,8 @@ validate_sumstat <- function(tbl, remove_cols = c(""), filter_func, convert_p) {
 
   stopifnot("remove_cols can only be a character vector" = is.character(remove_cols))
 
-  if(!is.null(tbl)) {
-    if(nrow(tbl) == 0) {
-      tbl <- NULL
-    }
+  if (is.null(tbl) || nrow(tbl) == 0L) {
+    return(tbl)
   }
 
 
@@ -283,10 +281,20 @@ validate_pos <- function(tbl) {
 
 validate_b <- function(tbl) {
   tbl$B <- as.double(tbl$B)
-  median <- round(median(tbl$B, na.rm = TRUE), 5)
-  if(dplyr::between(median, left = 0.9, right = 1.1)) cli::cli_alert_danger("WARNING: The median value of B is {median}, indicating that B has been mislabelled and contains odds-ratios")
-  if(abs(median) > 0.1)  cli::cli_alert_danger("WARNING: The median value of B is {median}, which seems high")
-  if(abs(median) <= 0.1)  cli::cli_alert_info("The median value of B is {median}, which seems reasonable")
+  median_b <- round(stats::median(tbl$B, na.rm = TRUE), 5)
+  if (is.na(median_b)) {
+    cli::cli_alert_warning("WARNING: All values of B are missing or non-numeric")
+  } else {
+    if (dplyr::between(median_b, left = 0.9, right = 1.1)) {
+      cli::cli_alert_danger("WARNING: The median value of B is {median_b}, indicating that B has been mislabelled and contains odds-ratios")
+    }
+    if (abs(median_b) > 0.1) {
+      cli::cli_alert_danger("WARNING: The median value of B is {median_b}, which seems high")
+    }
+    if (abs(median_b) <= 0.1) {
+      cli::cli_alert_info("The median value of B is {median_b}, which seems reasonable")
+    }
+  }
   dplyr::mutate(tbl, invalid_B = dplyr::if_else(!is.finite(B), TRUE, FALSE))
 }
 
@@ -302,16 +310,19 @@ validate_p <- function(tbl, convert_p) {
 }
 
 validate_z <- function(tbl) {
-
-
   tbl <- dplyr::mutate(tbl, Z = as.double(Z))
   tbl <- dplyr::mutate(tbl, invalid_Z = dplyr::if_else(!is.finite(Z), TRUE, FALSE))
-  maxval <- max(dplyr::filter(tbl, !invalid_Z)$Z)
+  valid_z <- tbl$Z[!tbl$invalid_Z]
 
-  if(maxval < 100) {
-    cli::cli_alert_info("Found {maxval} as largest absolute Z score, which seems reasonable")
+  if (length(valid_z) == 0L) {
+    cli::cli_alert_warning("WARNING: All values of Z are missing or non-finite")
   } else {
-    cli::cli_alert_warning("WARNING: Found {maxval} as largest absolute Z score, which seems highy unlikely")
+    maxval <- max(abs(valid_z))
+    if (maxval < 100) {
+      cli::cli_alert_info("Found {maxval} as largest absolute Z score, which seems reasonable")
+    } else {
+      cli::cli_alert_warning("WARNING: Found {maxval} as largest absolute Z score, which seems highy unlikely")
+    }
   }
 
   tbl

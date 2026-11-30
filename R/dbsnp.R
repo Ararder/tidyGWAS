@@ -147,8 +147,8 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
     merge_cols <- c("RSID")
     # if matching by RSID, there is no concept of genome build. However,
     # there's a subset of entries where dbSNP ref allele differs by build.
-    # most GWASes are still on GRCh37, so we default to that
-    build <- "37"
+    # most GWASes are still on GRCh37, so default to "37" when build is "NA"
+    if (build == "NA") build <- "37"
     tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS")))
     dbsnp <- map_to_dbsnp(tbl = tbl, dbsnp_path = dbsnp_path)
 
@@ -169,9 +169,17 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
 
   flags <- check_incompat_alleles(tbl, dbsnp_df = dbsnp, build = build)
 
+  # Flip non-palindromic reverse-strand alleles to forward strand so downstream
+  # EAF matching and reference alignment work consistently.
+  if (any(flags$strand_flipped)) {
+    is_flipped <- tbl$rowid %in% flags$rowid[flags$strand_flipped]
+    flipped_sub <- strand_flip(tbl[is_flipped, , drop = FALSE])
+    tbl$EffectAllele[is_flipped] <- flipped_sub$EffectAllele
+    tbl$OtherAllele[is_flipped] <- flipped_sub$OtherAllele
+  }
 
   # merge in flag
-  dplyr::left_join(tbl, flags, by = "rowid")
+  dplyr::left_join(tbl, dplyr::select(flags, dplyr::all_of(c("rowid", "incompat_alleles"))), by = "rowid")
 
 }
 
@@ -204,13 +212,21 @@ check_incompat_alleles <- function(tbl, dbsnp_df, build = c("37", "38")) {
   # check that EffectAllele and OtherAllele is either REF/ALT, or ALT/REF
   no_strand_flip <- flag_incompat_alleles(tbl, dbsnp_df)
   failed <- dplyr::anti_join(tbl, no_strand_flip, by = "rowid")
-  strand_flip <- flag_incompat_alleles(strand_flip(dplyr::anti_join(tbl, no_strand_flip, by = "rowid")), dbsnp_df)
-  cli::cli_alert_info("{nrow(strand_flip)} rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles,but which matched after strand-flipping")
-  merged <- dplyr::bind_rows(no_strand_flip, strand_flip)
+  strand_flipped_rows <- flag_incompat_alleles(strand_flip(failed), dbsnp_df)
+  flipped_ids <- unique(strand_flipped_rows$rowid)
+  matched_ids <- unique(c(no_strand_flip$rowid, flipped_ids))
+
+  cli::cli_alert_info(
+    "{length(flipped_ids)} rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping"
+  )
 
   # finished ----------------------------------------------------------------
-  dplyr::mutate(tbl, incompat_alleles = dplyr::if_else(rowid %in% merged$rowid, FALSE, TRUE)) |>
-    dplyr::select(dplyr::all_of(c("rowid", "incompat_alleles")))
+  dplyr::mutate(
+    tbl,
+    incompat_alleles = !rowid %in% matched_ids,
+    strand_flipped = rowid %in% flipped_ids
+  ) |>
+    dplyr::select(dplyr::all_of(c("rowid", "incompat_alleles", "strand_flipped")))
 
 
 }

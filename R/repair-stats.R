@@ -18,45 +18,48 @@ repair_stats <- function(tbl, dbsnp_path, impute_freq = c("None", "EUR", "AMR", 
   impute_freq <- rlang::arg_match(impute_freq)
 
   # check if allele frequency should be repaired
-  if(impute_freq != "None" & is.null(impute_freq_file)) {
+  if (impute_freq != "None" && is.null(impute_freq_file)) {
     cli::cli_alert_info("Imputing allele frequency using 1000G data, using population: {impute_freq}")
     df_eaf <- arrow::open_dataset(paste0(dbsnp_path, "/EAF_REF_1KG")) |>
       dplyr::filter(.data[["ancestry"]] == impute_freq) |>
       dplyr::select(CHR, POS_38 = POS, EffectAllele, OtherAllele, EAF) |>
       dplyr::collect()
+    join_id <- c("CHR", "POS_38")
     repair_eaf <- TRUE
-
-  } else if(!is.null(impute_freq_file)) {
-
+  } else if (!is.null(impute_freq_file)) {
     cli::cli_alert_info("Imputing allele frequency using custom frequency file")
     df_eaf <- arrow::read_parquet(impute_freq_file)
     stopifnot(all(c("RSID", "EffectAllele", "OtherAllele", "EAF") %in% colnames(df_eaf)))
+    df_eaf <- dplyr::select(df_eaf, RSID, EffectAllele, OtherAllele, EAF)
+    join_id <- "RSID"
     repair_eaf <- TRUE
-
   } else {
-
     repair_eaf <- FALSE
-
   }
 
+  if (repair_eaf && "EAF" %in% colnames(tbl)) {
+    cli::cli_warn(
+      "Skipping allele frequency imputation because {.field EAF} is already present in the input."
+    )
+  } else if (repair_eaf) {
+    join_cols <- c(join_id, "EffectAllele", "OtherAllele")
+    df_eaf <- dplyr::distinct(df_eaf, dplyr::pick(dplyr::all_of(join_cols)), .keep_all = TRUE)
+    key_tbl <- dplyr::distinct(tbl, dplyr::pick(dplyr::all_of(join_cols)))
 
+    tbl1 <- dplyr::inner_join(key_tbl, df_eaf, by = join_cols) |>
+      dplyr::select(dplyr::all_of(c(join_cols, "EAF")))
 
-  if(repair_eaf & !"EAF" %in% colnames(tbl)) {
+    swapped_by <- c(join_id, "EffectAllele" = "OtherAllele", "OtherAllele" = "EffectAllele")
+    tbl2 <- dplyr::inner_join(key_tbl, df_eaf, by = swapped_by) |>
+      dplyr::mutate(EAF = 1 - EAF) |>
+      dplyr::select(dplyr::all_of(c(join_cols, "EAF")))
 
+    final_eaf <- dplyr::bind_rows(tbl1, tbl2) |>
+      dplyr::distinct(dplyr::pick(dplyr::all_of(join_cols)), .keep_all = TRUE)
 
-    tbl1 <- dplyr::inner_join(tbl, df_eaf, by = c("CHR","POS_38", "EffectAllele", "OtherAllele")) |>
-      dplyr::select(c("CHR","POS_38", "EffectAllele", "OtherAllele", "EAF"))
-
-    tbl2 <- dplyr::inner_join(tbl, df_eaf, by = c("CHR","POS_38", "EffectAllele" ="OtherAllele", "OtherAllele" = "EffectAllele")) |>
-      dplyr::mutate(EAF = 1-EAF) |>
-      dplyr::select(c("CHR","POS_38", "EffectAllele", "OtherAllele", "EAF"))
-
-    final_eaf <- dplyr::bind_rows(tbl1, tbl2)
-    cli::cli_alert_success("Was able to add allele frequency for {nrow(final_eaf)} / {nrow(tbl)} SNPs")
-    tbl <- dplyr::left_join(tbl, final_eaf, by = c("CHR","POS_38", "EffectAllele", "OtherAllele"))
-
-
-
+    tbl <- dplyr::left_join(tbl, final_eaf, by = join_cols, relationship = "many-to-one")
+    n_matched <- sum(!is.na(tbl$EAF))
+    cli::cli_alert_success("Was able to add allele frequency for {n_matched} / {nrow(tbl)} SNPs")
   }
   if(impute_n & !"N" %in% colnames(tbl) & all(c("EAF", "SE") %in% colnames(tbl))) {
     cli::cli_alert_info("N missing: Calculating N using the formula:  N = 4/( (2 * MAF * (1-MAF)) * SE^2)")

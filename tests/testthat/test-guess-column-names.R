@@ -1,20 +1,58 @@
-library(dplyr)
-test_that("multiplication works", {
-  skip()
-  header_line <- "CHROM GENPOS ID ALLELE0 ALLELE1 A1FREQ A1FREQ_CASES A1FREQ_CONTROLS INFO N N_CASES N_CONTROLS TEST BETA SE CHISQ LOG10P EXTRA"
-  column_names <- unlist(strsplit(header_line, " "))
+test_that("guess_names() detects and renames all standard GWAS format templates", {
+  metal_df <- dplyr::tibble(
+    MarkerName = character(), Allele1 = character(), Allele2 = character(),
+    Effect = numeric(), StdErr = numeric(), Freq1 = numeric(),
+    Weight = numeric(), Zscore = numeric(), `P-value` = numeric()
+  )
+  expect_named(
+    guess_names(metal_df),
+    c("RSID", "EffectAllele", "OtherAllele", "B", "SE", "EAF", "N", "Z", "P")
+  )
 
+  ssf_df <- dplyr::tibble(
+    chromosome = character(), base_pair_location = integer(), rsid = character(),
+    effect_allele = character(), other_allele = character(),
+    beta = numeric(), standard_error = numeric(),
+    effect_allele_frequency = numeric(), p_value = numeric(), n = integer()
+  )
+  expect_named(
+    guess_names(ssf_df),
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "B", "SE", "EAF", "P", "N")
+  )
 
-  tbl <- dplyr::tibble(cname = column_names[-9]) |> dplyr::mutate(val = 0) |>
-    tidyr::pivot_wider(names_from = cname, values_from = val)
+  fastgwa_df <- dplyr::tibble(
+    CHR = character(), POS = integer(), SNP = character(),
+    A1 = character(), A2 = character(), AF1 = numeric(),
+    BETA = numeric(), N = integer(), P = numeric(), SE = numeric()
+  )
+  expect_named(
+    guess_names(fastgwa_df),
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "EAF", "B", "N", "P", "SE")
+  )
 
-  guess_names(tbl)
+  finngen_df <- dplyr::tibble(
+    `#chrom` = character(), pos = integer(), rsids = character(),
+    alt = character(), ref = character(), af_alt = numeric(),
+    pval = numeric(), beta = numeric(), sebeta = numeric()
+  )
+  expect_named(
+    guess_names(finngen_df),
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "EAF", "P", "B", "SE")
+  )
+
+  plink_glm_df <- dplyr::tibble(
+    `#CHROM` = character(), ID = character(), A1 = character(),
+    REF = character(), A1_FREQ = numeric(), `LOG(OR)_SE` = numeric(),
+    Z_STAT = numeric(), OBS_CT = integer()
+  )
+  expect_named(
+    guess_names(plink_glm_df),
+    c("CHR", "RSID", "EffectAllele", "OtherAllele", "EAF", "SE", "Z", "N")
+  )
 })
 
-
-
-test_that("download from gwas catalog work", {
-  tbl <- tibble(
+test_that("guess_names() handles REGENIE + extra GWAS catalog columns", {
+  tbl <- dplyr::tibble(
     CHROM       = character(),
     GENPOS      = integer(),
     ID          = character(),
@@ -27,21 +65,22 @@ test_that("download from gwas catalog work", {
     SE          = numeric(),
     N           = integer(),
     INFO        = numeric(),
-    GC_ZSCORE = numeric(),
-    NO_MATCH = numeric()
+    GC_ZSCORE   = numeric(),
+    NO_MATCH    = numeric()
   )
 
-  expect_no_error(guess_names(tbl))
-
-
+  out <- guess_names(tbl)
+  expect_named(
+    out,
+    c(
+      "CHR", "POS", "RSID", "EffectAllele", "OtherAllele",
+      "EAF", "B", "CaseN", "ControlN", "SE", "N", "INFO", "Z", "NO_MATCH"
+    )
+  )
 })
 
-
-
-
-
 test_that("REGENIE format is detected and renamed correctly", {
-  re_df <- tibble(
+  re_df <- dplyr::tibble(
     CHROM       = character(),
     GENPOS      = integer(),
     ID          = character(),
@@ -60,61 +99,55 @@ test_that("REGENIE format is detected and renamed correctly", {
 
   expect_named(
     out,
-    c("CHR","POS","RSID","EffectAllele","OtherAllele",
-      "EAF","B","CaseN","ControlN","INFO","SE","N"),
+    c(
+      "CHR", "POS", "RSID", "EffectAllele", "OtherAllele",
+      "EAF", "B", "CaseN", "ControlN", "INFO", "SE", "N"
+    ),
     ignore.order = FALSE
   )
 })
 
-# -------------------------------------------------------------------------
-# 2. Dictionary-only rescue (no template fits)
-# -------------------------------------------------------------------------
 test_that("dictionary rescues unmapped but critical columns", {
-  dict_df <- tibble(
-    SCAFFOLD  = character(),  # CHR synonym
-    POSITION  = integer(),    # POS synonym
-    SNP       = character(),  # RSID synonym
-    A1        = character(),  # EffectAllele synonym
-    A2        = character(),  # OtherAllele synonym
+  dict_df <- dplyr::tibble(
+    SCAFFOLD  = character(),
+    POSITION  = integer(),
+    SNP       = character(),
+    A1        = character(),
+    A2        = character(),
     BETA      = numeric(),
-    STDERR    = numeric(),    # SE synonym
+    STDERR    = numeric(),
     PVAL      = numeric()
   )
 
   out <- guess_names(dict_df)
 
   expect_true(all(
-    c("CHR","POS","RSID","EffectAllele","OtherAllele","B","SE","P") %in%
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "B", "SE", "P") %in%
       names(out)
   ))
 })
 
-
 test_that("template plus dictionary yields complete set", {
-  mixed_df <- tibble(
-    CHROM      = character(),  # template
-    GENPOS     = integer(),    # template
-    ID         = character(),  # template
-    ALLELE1    = character(),  # template
-    ALLELE0    = character(),  # template
-    EFFECT_BETA= numeric(),    # BETA synonym, *not* in template
-    STDERR     = numeric(),    # SE synonym
-    P_VALUE    = numeric(),    # P synonym
-    rowid      = integer()     # should be dropped from matching
+  mixed_df <- dplyr::tibble(
+    CHROM       = character(),
+    GENPOS      = integer(),
+    ID          = character(),
+    ALLELE1     = character(),
+    ALLELE0     = character(),
+    EFFECT_BETA = numeric(),
+    STDERR      = numeric(),
+    P_VALUE     = numeric(),
+    rowid       = integer()
   )
 
   out <- guess_names(mixed_df)
 
-  expect <- c("CHR","POS","RSID","EffectAllele","OtherAllele",
-    "B","SE","P","rowid")
-
-  expect_true(all(colnames(out) %in% expect))
-
+  expected <- c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "B", "SE", "P", "rowid")
+  expect_named(out, expected)
 })
 
-
 test_that("unmapped columns persist with original names", {
-  extra_df <- tibble(
+  extra_df <- dplyr::tibble(
     CHROM   = character(),
     GENPOS  = integer(),
     ID      = character(),
@@ -128,8 +161,64 @@ test_that("unmapped columns persist with original names", {
 
   out <- guess_names(extra_df)
 
-  expect_true(all(c("QCFLAG","rowid") %in% names(out)))
-  # and they are not renamed
+  expect_true(all(c("QCFLAG", "rowid") %in% names(out)))
   expect_identical(out$QCFLAG, logical())
   expect_identical(out$rowid, integer())
+})
+
+test_that("guess_names() does not map MAF to EAF in PLINK-formatted sumstats", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  plink_tbl <- dplyr::tibble(
+    SNP = c("rs1000001", "rs1000002", "rs1000003", "rs1000005", "rs2100001"),
+    BP = c(100000L, 200000L, 300000L, 500000L, 15000000L),
+    A1 = c("A", "C", "G", "C", "G"),
+    A2 = c("G", "T", "A", "A", "C"),
+    MAF = c(0.25, 0.30, 0.15, 0.40, 0.35),
+    NMISS = rep(50000L, 5L),
+    OR = c(1.05, 0.96, 1.02, 0.99, 1.03),
+    P = c(5.7e-7, 0.0455, 0.0455, 0.3173, 0.0455)
+  )
+
+  guessed <- guess_names(plink_tbl)
+  expect_false("EAF" %in% colnames(guessed))
+
+  out_dir <- file.path(withr::local_tempdir(), "run")
+  res <- tidyGWAS(
+    tbl = plink_tbl,
+    dbsnp_path = syn_dbsnp,
+    impute_freq = "EUR",
+    output_dir = out_dir
+  )
+  res_ord <- res[match(plink_tbl$SNP, res$RSID), ]
+  expect_equal(res_ord$EAF, c(0.75, 0.70, 0.85, 0.60, 0.65))
+})
+
+test_that("guess_names() handles sumstats containing both A1/A2 and REF/ALT columns and EffectiveN", {
+  tbl_both <- dplyr::tibble(
+    CHR = "1",
+    POS = 100000L,
+    SNP = "rs1000001",
+    A1 = "G",
+    A2 = "A",
+    REF = "A",
+    ALT = "G",
+    BETA = 0.05,
+    SE = 0.01,
+    P = 5.7e-7
+  )
+
+  guessed <- guess_names(tbl_both)
+  expect_true(all(c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "B", "SE", "P") %in% colnames(guessed)))
+  expect_identical(guessed$EffectAllele, "G")
+  expect_identical(guessed$OtherAllele, "A")
+
+  # tidyGWAS template recognizes EffectiveN without leading space
+  tdg_tbl <- dplyr::tibble(
+    CHR = "1", POS = 100000L, RSID = "rs1000001",
+    EffectAllele = "G", OtherAllele = "A", EffectiveN = 20000L
+  )
+  expect_named(
+    guess_names(tdg_tbl),
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "EffectiveN")
+  )
 })

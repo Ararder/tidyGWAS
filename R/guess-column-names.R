@@ -16,7 +16,12 @@ guess_names <- function(tbl) {
 
 
   success <- best_format[best_format %in% cols]
-  missing <- cols[!cols %in% best_format]
+  # Avoid renaming into a target column name that already exists under a different source column
+  keep_template <- purrr::imap_lgl(success, \(src, target) {
+    !(target %in% cols && src != target)
+  })
+  success <- success[keep_template]
+  missing <- cols[!cols %in% unname(unlist(success))]
 
   cli::cli_h3("The detected format is {.val {best_format_name}}")
   cli::cli_inform("Was able to map {length(success)} out of {length(cols)} to the {.val {best_format_name}} format")
@@ -28,12 +33,22 @@ guess_names <- function(tbl) {
     cli::cli_alert_info("Attempting to map: {.val {missing}} to a dictionary of column names")
 
     mapped <- purrr::map(missing,\(x) find_match(x, colname_dict))
+    first_match <- purrr::map_chr(
+      mapped,
+      \(x) if (rlang::is_empty(x)) NA_character_ else x[[1L]]
+    )
 
-    has_entry <- purrr::map_lgl(mapped, \(x) !rlang::is_empty(x))
+    occupied_targets <- unique(c(
+      names(success),
+      setdiff(cols, unname(unlist(success)))
+    ))
+    keep_dict <- !is.na(first_match) & !(first_match %in% occupied_targets)
+    if (any(keep_dict)) {
+      keep_dict[keep_dict] <- !duplicated(first_match[keep_dict])
+    }
 
-
-    succesful_mapping <- missing[has_entry] |>
-      purrr::set_names(mapped[has_entry])
+    succesful_mapping <- missing[keep_dict] |>
+      purrr::set_names(first_match[keep_dict])
 
     if(length(succesful_mapping) > 0) {
       for(i in seq_along(succesful_mapping)) cli::cli_alert_success("{names(succesful_mapping)[i]} -> {succesful_mapping[i]}")

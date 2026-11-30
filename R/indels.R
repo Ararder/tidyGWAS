@@ -99,17 +99,16 @@ match_by <- function(tbl, vec, dset) {
 
 
   cli::cli_inform("Found {nrow(ref_ALT_EFF)} matches using ALT as EffectAllele, and {nrow(ref_REF_EFF)} matches using REF as EffectAllele")
-  if(nrow(ref_ALT_EFF) > nrow(ref_REF_EFF)) {
-    dplyr::mutate(ref_ALT_EFF, tmp = REF) |>
-      dplyr::rename(EffectAllele = ALT, OtherAllele = REF) |>
-      dplyr::rename(REF = tmp)
+  alt_eff <- dplyr::mutate(ref_ALT_EFF, tmp = REF) |>
+    dplyr::rename(EffectAllele = ALT, OtherAllele = REF) |>
+    dplyr::rename(REF = tmp)
 
-  } else {
-    dplyr::mutate(ref_REF_EFF, tmp = REF) |>
-      dplyr::rename(EffectAllele = REF, OtherAllele = ALT) |>
-      dplyr::rename(REF = tmp)
+  ref_eff <- dplyr::mutate(ref_REF_EFF, tmp = REF) |>
+    dplyr::rename(EffectAllele = REF, OtherAllele = ALT) |>
+    dplyr::rename(REF = tmp)
 
-  }
+  dplyr::bind_rows(alt_eff, ref_eff) |>
+    dplyr::distinct()
 
 }
 

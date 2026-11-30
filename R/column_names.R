@@ -18,7 +18,7 @@ formats <- list(
     N = "N",
     CaseN = "CaseN",
     ControlN = "ControlN",
-    EffectiveN =" EffectiveN",
+    EffectiveN = "EffectiveN",
     INFO = "INFO"
   ),
   METAL = list(
@@ -77,9 +77,7 @@ formats <- list(
     RSID = "SNP",
     EffectAllele = "A1",
     OtherAllele = "A2",
-    EAF = "MAF",
     N = "NMISS"
-
   ),
   plink_glm = list(
     CHR = "#CHROM",

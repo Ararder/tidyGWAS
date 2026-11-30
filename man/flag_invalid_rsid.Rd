@@ -4,7 +4,7 @@
 \alias{flag_invalid_rsid}
 \title{Detect entries that are not valid rsID's in GWAS summary statistics}
 \usage{
-flag_invalid_rsid(tbl, regex = "^[rR][sS]?\\\\d{1,10}$")
+flag_invalid_rsid(tbl, regex = "^[rR][sS]\\\\d{1,10}$")
 }
 \arguments{
 \item{tbl}{a \code{\link[dplyr:reexports]{dplyr::tibble()}} with column \code{RSID}.}

@@ -29,8 +29,11 @@ remove_rows_with_na <- function(tbl, columns, filepath) {
 remove_duplicates <- function(tbl, columns = NULL, filepath) {
 
 
-  # arrange by P if possible - dplyr::distinct() keeps the first row
-  if("P" %in% colnames(tbl)) tbl <- dplyr::arrange(tbl, .data[["P"]])
+  # arrange by numeric P if possible - dplyr::distinct() keeps the first row
+  if ("P" %in% colnames(tbl)) {
+    p_num <- suppressWarnings(as.double(tbl$P))
+    tbl <- tbl[order(p_num, na.last = TRUE), , drop = FALSE]
+  }
 
   # -------------------------------------------------------------------------
 

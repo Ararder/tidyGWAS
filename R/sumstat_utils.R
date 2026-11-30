@@ -28,31 +28,22 @@ utils::globalVariables(c("new_RSID", "old_RSID"))
 #'
 #' }
 flag_duplicates <- function(tbl, column = c("rsid", "chr_pos", "chr_pos_ref_alt", "rsid_ref_alt")) {
-  column = rlang::arg_match(column)
+  column <- rlang::arg_match(column)
   new_name <- glue::glue("dup_{column}")
 
-  if(column == "rsid") {
+  columns <- switch(
+    column,
+    rsid = "RSID",
+    chr_pos = c("CHR", "POS"),
+    chr_pos_ref_alt = c("CHR", "POS", "EffectAllele", "OtherAllele"),
+    rsid_ref_alt = c("RSID", "EffectAllele", "OtherAllele")
+  )
 
-    columns <- c("RSID")
-    dplyr::mutate(tbl, {{ new_name }} := (duplicated(tbl[,columns]) | duplicated(tbl[,columns], fromLast = TRUE)))
+  key_df <- tbl[, columns, drop = FALSE]
+  has_na <- Reduce(`|`, lapply(key_df, is.na))
+  is_dup <- (duplicated(key_df) | duplicated(key_df, fromLast = TRUE)) & !has_na
 
-  } else if(column == "chr_pos") {
-
-    columns <- c("CHR", "POS")
-    dplyr::mutate(tbl, {{ new_name }} := (duplicated(tbl[,columns]) | duplicated(tbl[,columns], fromLast = TRUE)))
-
-  } else if(column == "chr_pos_ref_alt") {
-
-    columns <- c("CHR", "POS", "EffectAllele", "OtherAllele")
-    dplyr::mutate(tbl, {{ new_name }} := (duplicated(tbl[,columns]) | duplicated(tbl[,columns], fromLast = TRUE)))
-
-  } else if(column == 'rsid_ref_alt') {
-
-    columns <- c("RSID", "EffectAllele", "OtherAllele")
-    dplyr::mutate(tbl, {{ new_name }} := (duplicated(tbl[,columns]) | duplicated(tbl[,columns], fromLast = TRUE)))
-
-
-  }
+  dplyr::mutate(tbl, {{ new_name }} := is_dup)
 }
 
 #' Detect "indels" in GWAS summary statistics
@@ -95,7 +86,7 @@ flag_indels <- function(tbl) {
 #' flag_invalid_rsid(tbl) |>
 #' dplyr::filter(invalid_rsid)
 #' }
-flag_invalid_rsid <- function(tbl, regex = "^[rR][sS]?\\d{1,10}$") {
+flag_invalid_rsid <- function(tbl, regex = "^[rR][sS]\\d{1,10}$") {
   stopifnot("RSID" %in% colnames(tbl))
   dplyr::mutate(tbl, invalid_rsid = stringr::str_detect(.data[["RSID"]], regex, negate=TRUE))
 
