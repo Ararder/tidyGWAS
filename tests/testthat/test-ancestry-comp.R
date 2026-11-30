@@ -1,8 +1,27 @@
-test_that("multiplication works", {
-  skip()
-  # TODO - implement with subset of dta
+test_that("ancestry_comp() estimates valid ancestry proportions summing to 1 on test_sumstat", {
+  res <- ancestry_comp(test_sumstat, dbsnp_path = dbsnp_path)
 
-  res <- ancestry_comp(tbl, dbsnp_path = test_path("fixtures/dbSNP155"))
+  expect_s3_class(res, "tbl_df")
+  expect_named(res, c("ancestry", "est"))
+  expect_true(all(res$est >= 0))
+  expect_equal(sum(res$est), 1, tolerance = 1e-4)
+  # test_sumstat is predominantly European
+  expect_true(res$ancestry[1L] == "europe_north_west")
+  expect_gt(res$est[1L], 0.5)
+})
 
-
+test_that("ancestry_comp() validates arguments and missing reference file", {
+  empty_dir <- withr::local_tempdir()
+  expect_error(
+    ancestry_comp(test_sumstat, dbsnp_path = empty_dir),
+    "Reference data not found"
+  )
+  expect_error(
+    ancestry_comp(test_sumstat, dbsnp_path = dbsnp_path, min_cor = "high"),
+    "min_cor"
+  )
+  expect_error(
+    ancestry_comp(test_sumstat, dbsnp_path = dbsnp_path, sum_to_one = "yes"),
+    "sum_to_one"
+  )
 })

@@ -1,22 +1,26 @@
-test_that("flag_indel works", {
+test_that("flag_indels() detects multi-base and D/I/R alleles case-insensitively", {
+  df <- dplyr::tibble(
+    EffectAllele = c("A", "at", "D", "i", "R", "g"),
+    OtherAllele  = c("G", "A",  "I", "A", "A", "c")
+  )
+  res <- flag_indels(df)
+  expect_identical(res$indel, c(FALSE, TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_identical(res$EffectAllele, c("A", "AT", "D", "I", "R", "G"))
+  expect_identical(res$OtherAllele, c("G", "A", "I", "A", "A", "C"))
 
-  tmp <- flag_indels(pval_as_char_df) |>
+  n_indels <- flag_indels(pval_as_char_df) |>
     dplyr::filter(indel) |>
     nrow()
-  expect_true(tmp == 1839)
-
-
+  expect_identical(n_indels, 1839L)
 })
 
-
-
-test_that("flag_incorrect_rsid_format detects incorrect formats", {
-  valid_rsids <-   c("rs2321", "rs12331230","Rs100", "rS94", "RS12313")
-  not_valid_rsids <- c("ss12313", "X:123213:A:C", "Y_12123123_A_T", "14:043824", "rs12331230_A_C", "14:043824:rs12331230")
-  examples <- rep(
-    c(valid_rsids, not_valid_rsids),
-    length.out = 27715
-    )
+test_that("flag_invalid_rsid() detects valid and invalid RSID formats", {
+  valid_rsids <- c("rs2321", "rs12331230", "Rs100", "rS94", "RS12313")
+  not_valid_rsids <- c(
+    "ss12313", "X:123213:A:C", "Y_12123123_A_T",
+    "14:043824", "rs12331230_A_C", "14:043824:rs12331230"
+  )
+  examples <- rep(c(valid_rsids, not_valid_rsids), length.out = 27715)
 
   detected <- dplyr::mutate(pval_as_char_df, RSID = examples) |>
     flag_invalid_rsid() |>
@@ -24,82 +28,57 @@ test_that("flag_incorrect_rsid_format detects incorrect formats", {
     dplyr::count(RSID) |>
     dplyr::pull(RSID)
 
-  expect_true(
-    all(detected %in% valid_rsids)
+  expect_setequal(detected, valid_rsids)
+})
+
+test_that("split_rsid_by_regex() parses valid CHR:POS formats and ignores malformed strings", {
+  valid <- c("Y:10050_T_A", "X:10050_T_A", "14_96458_C_G", "14:96458:C:G", "13-1400000", "chr1:12345")
+  not_valid <- c(
+    "ss12313", "X:123XY13:A:C", "LL_12123123_A_T",
+    "14:043824YXZ", "rs12331230_A_C", "14:043824:rs12331230", "."
+  )
+  df <- dplyr::tibble(
+    rowid = seq_along(c(valid, not_valid)),
+    RSID = c(valid, not_valid)
   )
 
+  parsed <- split_rsid_by_regex(df)
+  expect_setequal(parsed$RSID, valid)
+  expect_false(any(not_valid %in% parsed$RSID))
 
+  # 0-match case returns 0-row tibble with consistent schema
+  empty_parsed <- split_rsid_by_regex(dplyr::tibble(rowid = 1L, RSID = "."))
+  expect_identical(nrow(empty_parsed), 0L)
+  expect_true(all(c("rowid", "RSID", "CHR", "POS", "EffectAllele", "OtherAllele") %in% colnames(empty_parsed)))
 })
 
+test_that("strand_flip() complements single-base ACGT alleles and leaves indels intact", {
+  df <- dplyr::tibble(
+    EffectAllele = c("A", "T", "G", "C", "AT"),
+    OtherAllele  = c("G", "C", "A", "T", "A")
+  )
+  flipped <- strand_flip(df)
+  expect_identical(flipped$EffectAllele, c("T", "A", "C", "G", "AT"))
+  expect_identical(flipped$OtherAllele, c("C", "G", "T", "A", "T"))
 
+  # Double flip is identity
+  expect_identical(strand_flip(strand_flip(df)), df)
+})
 
-test_that("split_rsid_by_regex correctly splits rows", {
-  valid <-   c("Y:10050_T_A", "X:10050_T_A", "14_96458_C_G", "14:96458:C:G", "13-1400000")
-  not_valid <- c("ss12313", "X:123XY13:A:C", "LL_12123123_A_T", "14:043824YXZ", "rs12331230_A_C", "14:043824:rs12331230")
-  examples <- rep(
-    c(valid, not_valid),
-    length.out = 27715
+test_that("flag_duplicates() marks all rows in duplicate sets across all four key modes", {
+  df <- dplyr::tibble(
+    CHR = c("1", "1", "1", "2"),
+    POS = c(100L, 100L, 100L, 200L),
+    RSID = c("rs1", "rs1", "rs2", "rs3"),
+    EffectAllele = c("A", "A", "G", "C"),
+    OtherAllele = c("G", "T", "A", "T")
   )
 
-  matches <- dplyr::mutate(pval_as_char_df, RSID = examples, rowid = 1:nrow(pval_as_char_df)) |>
-    split_rsid_by_regex() |>
-    dplyr::count(RSID) |>
-    dplyr::pull(RSID)
+  expect_identical(flag_duplicates(df, "rsid")$dup_rsid, c(TRUE, TRUE, FALSE, FALSE))
+  expect_identical(flag_duplicates(df, "chr_pos")$dup_chr_pos, c(TRUE, TRUE, TRUE, FALSE))
+  expect_identical(flag_duplicates(df, "rsid_ref_alt")$dup_rsid_ref_alt, c(FALSE, FALSE, FALSE, FALSE))
 
-  # i expect all elements in valid to be in matches,
-  # and none of the elements in not_valid to be in matches
-  expect_true(all(valid %in% matches) & all(!not_valid %in% matches))
-
+  df_exact <- dplyr::bind_rows(df, dplyr::slice(df, 1L))
+  expect_identical(flag_duplicates(df_exact, "chr_pos_ref_alt")$dup_chr_pos_ref_alt, c(TRUE, FALSE, FALSE, FALSE, TRUE))
+  expect_identical(flag_duplicates(df_exact, "rsid_ref_alt")$dup_rsid_ref_alt, c(TRUE, FALSE, FALSE, FALSE, TRUE))
 })
-
-
-
-test_that("split_rsid_by_regex correctly splits rows", {
-
-  res <- pval_as_char_df |>
-    dplyr::mutate(
-      expEA = dplyr::case_when(
-      EffectAllele == "A" ~ "T",
-      EffectAllele == "T" ~ "A",
-      EffectAllele == "G" ~ "C",
-      EffectAllele == "C" ~ "G",
-      .default = EffectAllele
-    ),
-    expOA = dplyr::case_when(
-      OtherAllele == "A" ~ "T",
-      OtherAllele == "T" ~ "A",
-      OtherAllele == "G" ~ "C",
-      OtherAllele == "C" ~ "G",
-      .default = OtherAllele
-      )
-    ) |>
-    strand_flip() |>
-    dplyr::mutate(
-      t1 = EffectAllele == expEA,
-      t2 = OtherAllele == expOA,
-    )
-
-  expect_true(all(res$t1 & res$t2))
-})
-
-
-
-
-test_that("flag duplicates work", {
-  n_dup_rsid <- dplyr::add_row(pval_as_char_df, dplyr::slice(pval_as_char_df, 100)) |>
-    flag_duplicates() |>
-    dplyr::summarise(dup = sum(dup_rsid))
-
-  # n_dup_chr_pos <-
-  tmp <- dplyr::add_row(pval_as_char_df, dplyr::slice(pval_as_char_df, 100))
-
-  tmp[27716, ]$RSID <- "rs7812154071"
-  n_dup_chr_pos <-
-    flag_duplicates(tmp, column = "chr_pos") |>
-    dplyr::summarise(dup = sum(dup_chr_pos))
-
-  expect_true(n_dup_chr_pos$dup == 2)
-  expect_true(n_dup_rsid$dup == 2)
-
-})
-
