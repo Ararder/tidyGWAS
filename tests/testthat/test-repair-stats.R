@@ -97,3 +97,58 @@ test_that("repair_stats() imputes N with exact GenomicSEM formula and does not o
   res_fix <- repair_stats(dplyr::mutate(tbl, N = CaseN + ControlN), impute_n = TRUE)
   expect_equal(mean(res_fix$N), 128002.1, tolerance = 0.1)
 })
+
+test_that("impute_freq_file works with documented (RSID, EffectAllele, OtherAllele, EAF) parquet", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  freq_file <- make_synthetic_freq_file()
+  syn_tbl <- make_synthetic_sumstat(build = "37") |>
+    dplyr::select(-EAF)
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(
+    tbl = syn_tbl,
+    dbsnp_path = syn_dbsnp,
+    impute_freq_file = freq_file,
+    output_dir = out_dir
+  )
+
+  expect_identical(nrow(res), nrow(syn_tbl))
+  res_ord <- res[match(syn_tbl$RSID, res$RSID), ]
+  # rs1000002 (C/T vs T/C in freq_file) and rs2100001 (G/C vs C/G) must flip 1 - EAF
+  expect_equal(res_ord$EAF, c(0.25, 0.70, 0.15, 0.40, 0.65))
+})
+
+test_that("impute_freq does not multiply rows when allow_duplications = TRUE or reference has duplicate keys", {
+  syn_dbsnp <- make_synthetic_dbsnp(include_eaf_dup = TRUE)
+  base <- make_synthetic_sumstat(build = "37") |>
+    dplyr::select(-EAF)
+  dup_tbl <- dplyr::bind_rows(base, dplyr::slice(base, 1:2))
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(
+    tbl = dup_tbl,
+    dbsnp_path = syn_dbsnp,
+    allow_duplications = TRUE,
+    impute_freq = "EUR",
+    output_dir = out_dir
+  )
+
+  expect_identical(nrow(res), nrow(dup_tbl))
+  expect_identical(sort(res$rowid), seq_len(nrow(dup_tbl)))
+  expect_equal(
+    res$EAF[match(c(1L, 6L), res$rowid)],
+    c(0.25, 0.25)
+  )
+})
+
+test_that("repair_stats() warns instead of silently skipping when impute_freq is requested with existing EAF", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn <- make_synthetic_sumstat("38") |>
+    dplyr::rename(POS_38 = POS)
+
+  expect_warning(
+    res <- repair_stats(syn, dbsnp_path = syn_dbsnp, impute_freq = "EUR"),
+    regexp = "EAF.*already present"
+  )
+  expect_equal(res$EAF, syn$EAF)
+})

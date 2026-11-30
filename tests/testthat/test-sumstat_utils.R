@@ -82,3 +82,20 @@ test_that("flag_duplicates() marks all rows in duplicate sets across all four ke
   expect_identical(flag_duplicates(df_exact, "chr_pos_ref_alt")$dup_chr_pos_ref_alt, c(TRUE, FALSE, FALSE, FALSE, TRUE))
   expect_identical(flag_duplicates(df_exact, "rsid_ref_alt")$dup_rsid_ref_alt, c(TRUE, FALSE, FALSE, FALSE, TRUE))
 })
+
+test_that("flag_invalid_rsid() rejects malformed 'r<digits>' without 's'", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  df <- dplyr::tibble(RSID = c("rs1000001", "Rs1000002", "r1000001", "R1000001"))
+  flagged <- flag_invalid_rsid(df)
+  expect_identical(flagged$invalid_rsid, c(FALSE, FALSE, TRUE, TRUE))
+
+  syn_tbl <- make_synthetic_sumstat(build = "37") |>
+    dplyr::select(-CHR, -POS) |>
+    dplyr::mutate(RSID = dplyr::if_else(RSID == "rs1000001", "r1000001", RSID))
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(tbl = syn_tbl, dbsnp_path = syn_dbsnp, output_dir = out_dir)
+  inv_file <- file.path(out_dir, "pipeline_info", "removed_invalid_rsid.parquet")
+  expect_true(file.exists(inv_file))
+  expect_identical(nrow(res), 4L)
+})

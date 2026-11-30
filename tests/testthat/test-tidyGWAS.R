@@ -268,3 +268,30 @@ test_that("setup_pipeline_paths() creates expected directory layout and rejects 
   expect_true(dir.exists(file.path(fp$base, "raw")))
   expect_error(setup_pipeline_paths(out_dir), "already exists")
 })
+
+test_that("min_EAF logs removed rows so identify_removed_rows() accounts for them", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn_tbl <- make_synthetic_sumstat(build = "37")
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  msgs <- character()
+  res <- withCallingHandlers(
+    tidyGWAS(
+      tbl = syn_tbl,
+      dbsnp_path = syn_dbsnp,
+      min_EAF = 0.20,
+      output_dir = out_dir
+    ),
+    message = \(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+
+  expect_identical(nrow(res), 4L)
+  expect_false("rs1000003" %in% res$RSID)
+  expect_false(any(grepl("Could not track why some rows were removed", msgs, fixed = TRUE)))
+  rem_file <- file.path(out_dir, "pipeline_info", "removed_min_eaf.parquet")
+  expect_true(file.exists(rem_file))
+  expect_identical(arrow::read_parquet(rem_file)$rowid, 3L)
+})

@@ -165,3 +165,60 @@ test_that("unmapped columns persist with original names", {
   expect_identical(out$QCFLAG, logical())
   expect_identical(out$rowid, integer())
 })
+
+test_that("guess_names() does not map MAF to EAF in PLINK-formatted sumstats", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  plink_tbl <- dplyr::tibble(
+    SNP = c("rs1000001", "rs1000002", "rs1000003", "rs1000005", "rs2100001"),
+    BP = c(100000L, 200000L, 300000L, 500000L, 15000000L),
+    A1 = c("A", "C", "G", "C", "G"),
+    A2 = c("G", "T", "A", "A", "C"),
+    MAF = c(0.25, 0.30, 0.15, 0.40, 0.35),
+    NMISS = rep(50000L, 5L),
+    OR = c(1.05, 0.96, 1.02, 0.99, 1.03),
+    P = c(5.7e-7, 0.0455, 0.0455, 0.3173, 0.0455)
+  )
+
+  guessed <- guess_names(plink_tbl)
+  expect_false("EAF" %in% colnames(guessed))
+
+  out_dir <- file.path(withr::local_tempdir(), "run")
+  res <- tidyGWAS(
+    tbl = plink_tbl,
+    dbsnp_path = syn_dbsnp,
+    impute_freq = "EUR",
+    output_dir = out_dir
+  )
+  res_ord <- res[match(plink_tbl$SNP, res$RSID), ]
+  expect_equal(res_ord$EAF, c(0.75, 0.70, 0.85, 0.60, 0.65))
+})
+
+test_that("guess_names() handles sumstats containing both A1/A2 and REF/ALT columns and EffectiveN", {
+  tbl_both <- dplyr::tibble(
+    CHR = "1",
+    POS = 100000L,
+    SNP = "rs1000001",
+    A1 = "G",
+    A2 = "A",
+    REF = "A",
+    ALT = "G",
+    BETA = 0.05,
+    SE = 0.01,
+    P = 5.7e-7
+  )
+
+  guessed <- guess_names(tbl_both)
+  expect_true(all(c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "B", "SE", "P") %in% colnames(guessed)))
+  expect_identical(guessed$EffectAllele, "G")
+  expect_identical(guessed$OtherAllele, "A")
+
+  # tidyGWAS template recognizes EffectiveN without leading space
+  tdg_tbl <- dplyr::tibble(
+    CHR = "1", POS = 100000L, RSID = "rs1000001",
+    EffectAllele = "G", OtherAllele = "A", EffectiveN = 20000L
+  )
+  expect_named(
+    guess_names(tdg_tbl),
+    c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "EffectiveN")
+  )
+})

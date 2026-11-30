@@ -62,3 +62,23 @@ test_that("remove_rows_with_na() drops rows with NA in critical columns and logs
   expect_true(file.exists(fp_na))
   expect_identical(sort(arrow::read_parquet(fp_na)$rowid), c(2L, 4L))
 })
+
+test_that("remove_duplicates() keeps the smaller numeric P-value when P is a character column", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  base <- make_synthetic_sumstat(build = "37") |>
+    dplyr::mutate(P = as.character(P))
+  # Lexicographically "1e-2" < "5e-10", but numerically 5e-10 < 1e-2
+  dup_row <- dplyr::slice(base, 1L) |>
+    dplyr::mutate(P = "1e-2", B = 0.01)
+  base$P[1L] <- "5e-10"
+  base$B[1L] <- 0.09
+  tbl_in <- dplyr::bind_rows(dup_row, base)
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(tbl = tbl_in, dbsnp_path = syn_dbsnp, output_dir = out_dir)
+  row1 <- dplyr::filter(res, RSID == "rs1000001")
+
+  expect_identical(nrow(row1), 1L)
+  expect_equal(row1$P, 5e-10)
+  expect_equal(row1$B, 0.09)
+})

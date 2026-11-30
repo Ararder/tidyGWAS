@@ -65,3 +65,61 @@ test_that("detect_indels() handles pval_as_char_df and indel-free inputs with qc
   expect_identical(nrow(res2$indels), 0L)
   expect_identical(nrow(res2$main), nrow(tbl))
 })
+
+test_that("indel_strategy = 'qc' retains indels in both ALT-effect and REF-effect orientations", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  indels <- dplyr::tibble(
+    CHR = c("1", "1", "21"),
+    POS = c(700000L, 800000L, 16000000L),
+    RSID = c("rs3000001", "rs3000002", "rs3000003"),
+    EffectAllele = c("AT", "C", "T"),
+    OtherAllele = c("A", "CG", "TGA"),
+    B = c(0.03, -0.02, 0.04),
+    SE = c(0.01, 0.01, 0.01),
+    P = c(0.0027, 0.0455, 6.3e-5),
+    EAF = c(0.20, 0.30, 0.80),
+    N = c(50000L, 50000L, 50000L)
+  )
+  tbl_in <- dplyr::bind_rows(make_synthetic_sumstat(build = "37"), indels)
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(
+    tbl = tbl_in,
+    dbsnp_path = syn_dbsnp,
+    indel_strategy = "qc",
+    output_dir = out_dir
+  )
+
+  kept_indels <- dplyr::filter(res, indel)
+  expect_identical(nrow(kept_indels), 3L)
+  expect_true("rs3000003" %in% kept_indels$RSID)
+})
+
+test_that("indel_strategy = 'keep' does not mark distinct indels at different loci as multi_allelic", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  indels <- dplyr::tibble(
+    CHR = c("1", "21"),
+    POS = c(700000L, 16000000L),
+    RSID = c("rs3000001", "rs3000003"),
+    EffectAllele = c("AT", "TGA"),
+    OtherAllele = c("A", "T"),
+    B = c(0.03, 0.04),
+    SE = c(0.01, 0.01),
+    P = c(0.0027, 6.3e-5),
+    EAF = c(0.20, 0.20),
+    N = c(50000L, 50000L)
+  )
+  tbl_in <- dplyr::bind_rows(make_synthetic_sumstat(build = "37"), indels)
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(
+    tbl = tbl_in,
+    dbsnp_path = syn_dbsnp,
+    indel_strategy = "keep",
+    output_dir = out_dir
+  )
+
+  kept_indels <- dplyr::filter(res, indel)
+  expect_identical(nrow(kept_indels), 2L)
+  expect_false(any(kept_indels$multi_allelic))
+})

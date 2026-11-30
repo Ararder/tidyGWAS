@@ -233,13 +233,19 @@ tidyGWAS <- function(
 
   tbl <- select_correct_columns(tbl)
 
-  if(!is.null(min_EAF)) {
+  if (!is.null(min_EAF)) {
     "EAF" %in% colnames(tbl) || rlang::abort("EAF column is missing from the data.frame. Cannot prefilter on allele frequency without EAF")
     cli::cli_inform("Filtering rows with EAF < {min_EAF}")
-    n_eaf <- nrow(tbl)
-    tbl <- dplyr::filter(tbl, EAF >= min_EAF & EAF <= (1-min_EAF))
-    n_eaf_after <- nrow(tbl)
-    cli::cli_alert_info("Removed {n_eaf - n_eaf_after} rows with EAF < {min_EAF}")
+    before_eaf <- tbl
+    tbl <- dplyr::filter(tbl, EAF >= min_EAF & EAF <= (1 - min_EAF))
+    removed_eaf <- dplyr::anti_join(before_eaf, tbl, by = "rowid")
+    if (nrow(removed_eaf) > 0L) {
+      arrow::write_parquet(removed_eaf, filepaths$removed_min_eaf)
+      cli::cli_alert_info("Removed {nrow(removed_eaf)} rows with EAF < {min_EAF}")
+      cli::cli_inform("{.file {filepaths$removed_min_eaf}}")
+    } else {
+      cli::cli_alert_info("Removed 0 rows with EAF < {min_EAF}")
+    }
   }
 
 
@@ -322,21 +328,43 @@ tidyGWAS <- function(
 
     # validate columns --------------------------------------------------------
 
-    cli::cli_h3("4a) Validating columns with a valid RSID")
-    cli::cli_inform("Number of rows with valid RSID: {nrow(tbl)}")
-    main_callback <- make_callback(filepaths$removed_validate_rsid)
-    tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
-    main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos")
+    main <- NULL
+    if (nrow(tbl) > 0L) {
+      cli::cli_h3("4a) Validating columns with a valid RSID")
+      cli::cli_inform("Number of rows with valid RSID: {nrow(tbl)}")
+      main_callback <- make_callback(filepaths$removed_validate_rsid)
+      tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
+      if (nrow(tbl) > 0L) {
+        main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = default_build)
+      }
+    }
 
-    if(!is.null(without_rsid)) {
+    if (!is.null(without_rsid) && nrow(without_rsid) > 0L) {
       cli::cli_h3("4b) Validating columns with CHR:POS in RSID column")
       cli::cli_inform("Number of rows with CHR:POS in RSID column: {nrow(without_rsid)}")
 
       without_rsid_callback <- make_callback(filepaths$removed_validate_rsid_without_rsid)
       without_rsid <- validate_sumstat(without_rsid, filter_func = without_rsid_callback, convert_p = convert_p)
-      without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid")
+      if (nrow(without_rsid) > 0L) {
+        without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = build)
+        main <- dplyr::bind_rows(main, without_rsid)
+      }
+    }
 
-      main <- dplyr::bind_rows(main, without_rsid)
+    if (is.null(main)) {
+      main <- dplyr::tibble(
+        CHR = character(),
+        POS_38 = integer(),
+        POS_37 = integer(),
+        RSID = character(),
+        EffectAllele = character(),
+        OtherAllele = character(),
+        REF_37 = character(),
+        REF_38 = character(),
+        rowid = integer(),
+        no_dbsnp_entry = logical(),
+        incompat_alleles = logical()
+      )
     }
 
     main <- apply_dbsnp_filter(main, filepaths)
@@ -510,6 +538,7 @@ setup_pipeline_paths <- function(outdir, filename) {
     "removed_validate_indels" =                  paste(pipeline_info, "removed_validate_indels.parquet", sep = "/"),
 
     "removed_missing_critical" =                 paste(pipeline_info, "removed_missing_critical.parquet", sep = "/"),
+    "removed_min_eaf" =                          paste(pipeline_info, "removed_min_eaf.parquet", sep = "/"),
     "removed_duplicates" =                       paste(pipeline_info, "removed_duplicates.parquet", sep = "/"),
 
     "removed_invalid_rsid" =                     paste(pipeline_info, "removed_invalid_rsid.parquet", sep = "/"),

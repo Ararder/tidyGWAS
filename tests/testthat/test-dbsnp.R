@@ -109,3 +109,55 @@ test_that("make_callback() filters flagged rows, drops logical columns, and logs
   expect_true(file.exists(rem_file))
   expect_identical(arrow::read_parquet(rem_file)$rowid, c(2L, 4L))
 })
+
+test_that("strand-flipped non-palindromic SNPs are flipped to forward strand and receive valid imputed EAF", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  # rs1000001 forward alleles: REF=A, ALT=G (EAF(G)=0.25).
+  # Reverse-strand coding: EffectAllele=C, OtherAllele=T.
+  syn_tbl <- make_synthetic_sumstat(build = "37") |>
+    dplyr::select(-EAF) |>
+    dplyr::mutate(
+      EffectAllele = dplyr::if_else(RSID == "rs1000001", "C", EffectAllele),
+      OtherAllele = dplyr::if_else(RSID == "rs1000001", "T", OtherAllele)
+    )
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(
+    tbl = syn_tbl,
+    dbsnp_path = syn_dbsnp,
+    impute_freq = "EUR",
+    output_dir = out_dir
+  )
+
+  row1 <- dplyr::filter(res, RSID == "rs1000001")
+  expect_identical(nrow(row1), 1L)
+  expect_identical(row1$EffectAllele, "G")
+  expect_identical(row1$OtherAllele, "A")
+  expect_equal(row1$B, 0.05)
+  expect_equal(row1$EAF, 0.25)
+})
+
+test_that("RSID-only tidyGWAS respects default_build = '38' for build-specific alleles", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  # rs1000004 has REF_37=A, ALT_37=G vs REF_38=A, ALT_38=T.
+  syn_tbl <- dplyr::tibble(
+    RSID = c("rs1000001", "rs1000004"),
+    EffectAllele = c("G", "T"),
+    OtherAllele = c("A", "A"),
+    B = c(0.05, 0.02),
+    SE = c(0.01, 0.01),
+    P = c(5.7e-7, 0.0455),
+    N = c(50000L, 50000L)
+  )
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(
+    tbl = syn_tbl,
+    dbsnp_path = syn_dbsnp,
+    default_build = "38",
+    output_dir = out_dir
+  )
+
+  expect_true("rs1000004" %in% res$RSID)
+  expect_identical(nrow(res), 2L)
+})

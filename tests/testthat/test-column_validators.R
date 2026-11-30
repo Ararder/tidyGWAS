@@ -167,3 +167,55 @@ test_that("validate_sumstat() runs all validators and filters invalid rows via f
   expect_message(validated <- validate_sumstat(pval_df, convert_p = 0))
   expect_type(validated$P, "double")
 })
+
+test_that("RSID-only tidyGWAS handles unparseable invalid RSIDs when without_rsid is empty", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn_tbl <- make_synthetic_sumstat(build = "37") |>
+    dplyr::select(-CHR, -POS) |>
+    dplyr::mutate(RSID = dplyr::if_else(dplyr::row_number() == 1L, ".", RSID))
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(
+    tbl = syn_tbl,
+    dbsnp_path = syn_dbsnp,
+    output_dir = out_dir
+  )
+
+  expect_identical(nrow(res), 4L)
+  expect_false(1L %in% res$rowid)
+  inv_file <- file.path(out_dir, "pipeline_info", "removed_invalid_rsid.parquet")
+  expect_true(file.exists(inv_file))
+  expect_identical(arrow::read_parquet(inv_file)$rowid, 1L)
+})
+
+test_that("RSID-only tidyGWAS handles inputs where all rows are CHR:POS-formatted", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn_tbl <- make_synthetic_sumstat(build = "37") |>
+    dplyr::mutate(RSID = paste0(CHR, ":", POS)) |>
+    dplyr::select(-CHR, -POS)
+  out_dir <- file.path(withr::local_tempdir(), "run")
+
+  res <- tidyGWAS(
+    tbl = syn_tbl,
+    dbsnp_path = syn_dbsnp,
+    output_dir = out_dir
+  )
+
+  expect_identical(nrow(res), nrow(syn_tbl))
+  expect_identical(sort(res$RSID), sort(make_synthetic_sumstat("37")$RSID))
+})
+
+test_that("validate_b() handles an all-NA B column without crashing", {
+  all_na_b <- dplyr::tibble(rowid = 1:2, B = c(NA_real_, NA_real_))
+  res_b <- validate_b(all_na_b)
+  expect_identical(res_b$invalid_B, c(TRUE, TRUE))
+})
+
+test_that("validate_z() warns on extreme negative Z scores and handles all-NA Z cleanly", {
+  neg_z <- dplyr::tibble(rowid = 1:2, Z = c(-500, 1.5))
+  expect_message(validate_z(neg_z), regexp = "WARNING")
+
+  all_na_z <- dplyr::tibble(rowid = 1:2, Z = c(NA_real_, NA_real_))
+  res_na <- validate_z(all_na_z)
+  expect_identical(res_na$invalid_Z, c(TRUE, TRUE))
+})
