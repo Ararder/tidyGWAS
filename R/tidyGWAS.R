@@ -8,7 +8,7 @@ utils::globalVariables(c(
 snp_cols <- c("CHR", "POS", "RSID", "EffectAllele", "OtherAllele", "rowid")
 info_cols <- c("INFO", "N", "CaseN", "ControlN","EffectiveN", "EAF")
 stats_cols <- c("B", "Z", "OR", "P", "SE", info_cols)
-valid_column_names <- c(snp_cols, stats_cols, info_cols)
+valid_column_names <- c(snp_cols, stats_cols)
 
 
 # -------------------------------------------------------------------------
@@ -139,7 +139,7 @@ tidyGWAS <- function(
       impute_freq_file is used to pass a custom file - Using both are imcompatible."
     )
   }
-  if(!is.null(impute_freq_file)) stopifnot(rlang::is_scalar_character(impute_freq) && file.exists(impute_freq))
+  if(!is.null(impute_freq_file)) stopifnot(rlang::is_scalar_character(impute_freq_file) && file.exists(impute_freq_file))
 
 
   if(!is.null(min_EAF)) {
@@ -150,9 +150,8 @@ tidyGWAS <- function(
   stopifnot(rlang::is_scalar_double(convert_p))
   stopifnot(rlang::is_bool(repair_cols))
   stopifnot(rlang::is_bool(keep_columns))
-  stopifnot(rlang::is_bool(logfile))
   stopifnot(rlang::is_bool(allow_duplications))
-  stopifnot("logfile can only be TRUE or FALSE"= rlang::is_bool(logfile))
+  stopifnot("logfile can only be TRUE or FALSE" = rlang::is_bool(logfile))
   stopifnot("The `output_dir` specified already exists" = !dir.exists(output_dir))
   output_format <-  rlang::arg_match(output_format)
   build <-          rlang::arg_match(build)
@@ -334,7 +333,7 @@ tidyGWAS <- function(
       cli::cli_inform("Number of rows with CHR:POS in RSID column: {nrow(without_rsid)}")
 
       without_rsid_callback <- make_callback(filepaths$removed_validate_rsid_without_rsid)
-      without_rsid <- validate_sumstat(without_rsid, filter_func = main_callback, convert_p = convert_p)
+      without_rsid <- validate_sumstat(without_rsid, filter_func = without_rsid_callback, convert_p = convert_p)
       without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid")
 
       main <- dplyr::bind_rows(main, without_rsid)
@@ -432,6 +431,7 @@ tidyGWAS <- function(
 
 
   main <- restore_extra_columns(main, extra_tbl, extra_columns)
+  main <- standardize_column_order(main, extra_columns = extra_columns)
 
   write_finished_tidyGWAS(
     df = main,

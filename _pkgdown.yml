@@ -19,7 +19,6 @@ reference:
   contents:
   - meta_analyse
   - create_lake
-  - deprec_meta_analyze
   - align_to_ref
   - by_chrom
 
