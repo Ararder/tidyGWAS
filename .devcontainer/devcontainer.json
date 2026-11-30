@@ -7,11 +7,11 @@
 
 	"features": {
 		"ghcr.io/rocker-org/devcontainer-features/apt-packages:1": {
- 			"packages": "libbz2-dev,liblz4-dev,gzip"
+			"packages": "libbz2-dev,liblz4-dev,gzip,time"
 		},
 		"ghcr.io/rocker-org/devcontainer-features/r-packages:1": {
 			"notCran": true,
-			"packages": "arrow,github::ararder/tidyGWAS"
+			"packages": "arrow,quadprog,readr,tictoc,covr,bench,github::ararder/tidyGWAS"
 		}
 	}
 
@@ -29,4 +29,3 @@
 	// Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
 	// "remoteUser": "root"
 }
-
