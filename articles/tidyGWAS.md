@@ -146,9 +146,9 @@ tidyGWAS(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 14:55:23.537586
+#> Starting at 2026-11-30 16:19:20.776534
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/Rtmp7MuJ2X/file1e6e90e3259
+#> ℹ Saving output in folder: /tmp/Rtmpt64TJV/file1b347b73e792
 #> 
 #> 
 #> 
@@ -247,7 +247,11 @@ tidyGWAS(
 #> 
 #> ! Removed 21 rows with no dbSNP entry or with incompat alleles
 #> 
-#> /tmp/Rtmp7MuJ2X/file1e6e90e3259/pipeline_info/removed_nodbsnp.parquet
+#> /tmp/Rtmpt64TJV/file1b347b73e792/pipeline_info/removed_nodbsnp.parquet
+#> ℹ Looking for duplications with columns: CHR, POS_38, EffectAllele, and OtherAllele
+#> 
+#> ✔ Found no duplications
+#> 
 #> 
 #> 
 #> ── 6) Repairing missings statistics columns if possible ──
@@ -274,9 +278,9 @@ tidyGWAS(
 #> 
 #> ℹ A total of 21 rows were removed
 #> 
-#> ℹ Total running time: 3.9s
+#> ℹ Total running time: 3.3s
 #> 
-#> Saving metadata from analysis to /tmp/Rtmp7MuJ2X/file1e6e90e3259/metadata.yaml
+#> Saving metadata from analysis to /tmp/Rtmpt64TJV/file1b347b73e792/metadata.yaml
 #> # A tibble: 99,979 × 21
 #>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
 #>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
@@ -327,9 +331,9 @@ tryCatch(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 14:55:27.614228
+#> Starting at 2026-11-30 16:19:24.249124
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/Rtmp7MuJ2X/file1e6e23a51b5f
+#> ℹ Saving output in folder: /tmp/Rtmpt64TJV/file1b34107d8fdf
 #> 
 #> 
 #> 
@@ -354,19 +358,21 @@ tryCatch(
 #> 
 #> ℹ Attempting to map: "CHROM_X", "BP_NEW", "RsID", "A1", and "A2" to a dictionary of column names
 #> 
+#> ✔ RSID -> RsID
+#> 
 #> ✔ EffectAllele -> A1
 #> 
 #> ✔ OtherAllele -> A2
 #> 
-#> ! extra column(s) "CHROM_X", "BP_NEW", and "RsID" were not mapped to a tidyGWAS column
+#> ! extra column(s) "CHROM_X" and "BP_NEW" were not mapped to a tidyGWAS column
 #> 
 #> 
 #> 
 #> ── Checking that columns follow tidyGWAS format 
 #> 
-#> ✔ The following columns are used for further steps: EffectAllele, OtherAllele, B, SE, EAF, INFO, P, CaseN, ControlN, and rowid
+#> ✔ The following columns are used for further steps: RSID, EffectAllele, OtherAllele, B, SE, EAF, INFO, P, CaseN, ControlN, and rowid
 #> 
-#> ✖ Removed columns:  CHROM_X, BP_NEW, and RsID
+#> ✖ Removed columns:  CHROM_X and BP_NEW
 #> 
 #> 
 #> 
@@ -374,8 +380,139 @@ tryCatch(
 #> 
 #> ✔ Found no columns with all NA
 #> 
-#> tidyGWAS failed: Either CHR and POS or RSID are required columns
-#> NULL
+#> ℹ Found CaseN and ControlN, and no effective N:
+#> Calculating EffectiveN by `EffectiveN = 4 / (1 / ControlN + 1 / CaseN)`
+#> 
+#> ℹ Found CaseN and ControlN, Calculating N by `N = ControlN + CaseN`
+#> 
+#> 
+#> 
+#> ── 1) Scanning for rows with NA in critical columns ──
+#> 
+#> 
+#> 
+#> ✔ No rows contained missing values in RSID, EffectAllele, and OtherAllele
+#> 
+#> 
+#> 
+#> ── 2) Scanning for rows with duplications ──
+#> 
+#> 
+#> 
+#> ℹ Looking for duplications with columns: RSID, EffectAllele, and OtherAllele
+#> 
+#> ✔ Found no duplications
+#> 
+#> 
+#> 
+#> ── 3) Scanning for indels ──
+#> 
+#> 
+#> 
+#> 1. EffectAllele or OtherAllele, character length > 1: A vs AA
+#> 
+#> 2. EffectAllele or OtherAllele coded as 'D', 'I', or 'R'
+#> 
+#> ✔ Detected 0 rows as indels
+#> 
+#> ✔ 175 rows with updated RSID
+#> 
+#> • /tmp/Rtmpt64TJV/file1b34107d8fdf/pipeline_info/updated_rsid.parquet
+#> 
+#> ℹ Found 307 rows with invalid RSID format: 
+#> 
+#> ℹ Attempting to parse format...
+#> 
+#> ✔ Succeded in parsing 307 out of 307 rows
+#> 
+#> ℹ Parsed format
+#> 
+#> 
+#> 
+#> ── 4a) Validating columns with a valid RSID 
+#> 
+#> Number of rows with valid RSID: 99693
+#> ℹ The median value of B is -0.0012, which seems reasonable
+#> 
+#> 
+#> 
+#> ── All rows passed validation 
+#> 
+#> ℹ 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping
+#> 
+#> 
+#> 
+#> ── 4b) Validating columns with CHR:POS in RSID column 
+#> 
+#> Number of rows with CHR:POS in RSID column: 307
+#> ℹ The median value of B is -0.0022, which seems reasonable
+#> 
+#> 
+#> 
+#> ── All rows passed validation 
+#> 
+#> ℹ Inferring build by matching 10000 rows to GRCh37 and GRCh38
+#> 
+#> 3 snps matched GRCh38, 305 for GRCh37, inferring build to be 37
+#> ℹ 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping
+#> 
+#> ! Removed 23 rows with no dbSNP entry or with incompat alleles
+#> 
+#> /tmp/Rtmpt64TJV/file1b34107d8fdf/pipeline_info/removed_nodbsnp.parquet
+#> 
+#> 
+#> ── 6) Scanning for rows with duplications 
+#> 
+#> ℹ Looking for duplications with columns: CHR, POS_38, EffectAllele, and OtherAllele
+#> 
+#> ✔ Found no duplications
+#> 
+#> 
+#> 
+#> ── 6) Repairing missings statistics columns if possible ──
+#> 
+#> 
+#> 
+#> ℹ Z missing: Calculating Z using the formula:  Z = B / SE
+#> 
+#> 
+#> 
+#> ── Finished repair_stats:  
+#> 
+#> ℹ Added 1 new columns: Z
+#> 
+#> 
+#> 
+#> ── Listing final breakdown of removed rows:  
+#> 
+#>   nodbsnp: 23
+#> 
+#> 
+#> 
+#> ── Finished tidyGWAS ───────────────────────────────────────────────────────────
+#> 
+#> ℹ A total of 23 rows were removed
+#> 
+#> ℹ Total running time: 4s
+#> 
+#> Saving metadata from analysis to /tmp/Rtmpt64TJV/file1b34107d8fdf/metadata.yaml
+#> # A tibble: 99,977 × 21
+#>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
+#>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
+#>  1 6     27553317 27521096 rs358… C            T           0.212 0.0162 4.83e-39
+#>  2 6     28112999 28080777 rs681… T            C           0.207 0.016  4.67e-38
+#>  3 6     27512747 27480526 rs345… C            T           0.206 0.016  7.92e-38
+#>  4 6     27867494 27835272 rs200… T            C           0.171 0.0144 1.45e-32
+#>  5 6     26328125 26328353 rs341… T            C           0.191 0.0168 8.94e-30
+#>  6 6     30863418 30831195 rs313… G            A           0.157 0.0144 9.77e-28
+#>  7 6     28357531 28325308 rs692… C            T           0.116 0.0108 4.33e-27
+#>  8 6     26387318 26387546 rs935… C            T           0.151 0.0141 9.52e-27
+#>  9 6     31161533 31129310 rs775… C            T           0.143 0.0137 1.54e-25
+#> 10 6     30373050 30340827 rs313… A            G           0.154 0.0148 2.58e-25
+#> # ℹ 99,967 more rows
+#> # ℹ 12 more variables: EAF <dbl>, N <int>, CaseN <int>, ControlN <int>,
+#> #   EffectiveN <int>, Z <dbl>, INFO <dbl>, indel <lgl>, rowid <int>,
+#> #   multi_allelic <lgl>, REF_37 <chr>, REF_38 <chr>
 ```
 
 If you use column_names, those columns will be renamed, following by an
@@ -403,9 +540,9 @@ tidyGWAS(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 14:55:27.96187
+#> Starting at 2026-11-30 16:19:28.410175
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/Rtmp7MuJ2X/file1e6e60a64470
+#> ℹ Saving output in folder: /tmp/Rtmpt64TJV/file1b34dc7fd51
 #> 
 #> 
 #> 
@@ -481,9 +618,9 @@ tidyGWAS(
 #> 
 #> 
 #> 
-#> 1. EffectAllele or OtherAllele, character length > 1: A vs AA
+#>   1. EffectAllele or OtherAllele, character length > 1: A vs AA
 #> 
-#> 2. EffectAllele or OtherAllele coded as 'D', 'I', or 'R'
+#>   2. EffectAllele or OtherAllele coded as 'D', 'I', or 'R'
 #> 
 #> ✔ Detected 0 rows as indels
 #> 
@@ -503,12 +640,16 @@ tidyGWAS(
 #> 
 #> ℹ Inferring build by matching 10000 rows to GRCh37 and GRCh38
 #> 
-#> 82 snps matched GRCh38, 9997 for GRCh37, inferring build to be 37
+#> 80 snps matched GRCh38, 9997 for GRCh37, inferring build to be 37
 #> ℹ 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping
 #> 
 #> ! Removed 21 rows with no dbSNP entry or with incompat alleles
 #> 
-#> /tmp/Rtmp7MuJ2X/file1e6e60a64470/pipeline_info/removed_nodbsnp.parquet
+#> /tmp/Rtmpt64TJV/file1b34dc7fd51/pipeline_info/removed_nodbsnp.parquet
+#> ℹ Looking for duplications with columns: CHR, POS_38, EffectAllele, and OtherAllele
+#> 
+#> ✔ Found no duplications
+#> 
 #> 
 #> 
 #> ── 6) Repairing missings statistics columns if possible ──
@@ -527,7 +668,7 @@ tidyGWAS(
 #> 
 #> ── Listing final breakdown of removed rows:  
 #> 
-#> nodbsnp: 21
+#>   nodbsnp: 21
 #> 
 #> 
 #> 
@@ -535,9 +676,9 @@ tidyGWAS(
 #> 
 #> ℹ A total of 21 rows were removed
 #> 
-#> ℹ Total running time: 3s
+#> ℹ Total running time: 2.6s
 #> 
-#> Saving metadata from analysis to /tmp/Rtmp7MuJ2X/file1e6e60a64470/metadata.yaml
+#> Saving metadata from analysis to /tmp/Rtmpt64TJV/file1b34dc7fd51/metadata.yaml
 #> # A tibble: 99,979 × 21
 #>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
 #>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
@@ -564,7 +705,7 @@ tidyGWAS returns all its output in a directory.
 ``` r
 
 fs::dir_tree(out)
-#> /tmp/Rtmp7MuJ2X/file1e6e60a64470
+#> /tmp/Rtmpt64TJV/file1b34dc7fd51
 #> ├── metadata.yaml
 #> ├── pipeline_info
 #> │   ├── removed_nodbsnp.parquet
