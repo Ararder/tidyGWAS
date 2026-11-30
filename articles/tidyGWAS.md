@@ -146,9 +146,9 @@ tidyGWAS(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 12:39:57.483183
+#> Starting at 2026-11-30 14:40:18.792395
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpY5hLrr/file1adb32db87e4
+#> ℹ Saving output in folder: /tmp/RtmpyhwMPM/file1bb229c12ff7
 #> 
 #> 
 #> 
@@ -243,11 +243,11 @@ tidyGWAS(
 #> ℹ Inferring build by matching 10000 rows to GRCh37 and GRCh38
 #> 
 #> 99 snps matched GRCh38, 9998 for GRCh37, inferring build to be 37
-#> ℹ 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles,but which matched after strand-flipping
+#> ℹ 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping
 #> 
 #> ! Removed 21 rows with no dbSNP entry or with incompat alleles
 #> 
-#> /tmp/RtmpY5hLrr/file1adb32db87e4/pipeline_info/removed_nodbsnp.parquet
+#> /tmp/RtmpyhwMPM/file1bb229c12ff7/pipeline_info/removed_nodbsnp.parquet
 #> 
 #> 
 #> ── 6) Repairing missings statistics columns if possible ──
@@ -274,9 +274,9 @@ tidyGWAS(
 #> 
 #> ℹ A total of 21 rows were removed
 #> 
-#> ℹ Total running time: 3.3s
+#> ℹ Total running time: 3.9s
 #> 
-#> Saving metadata from analysis to /tmp/RtmpY5hLrr/file1adb32db87e4/metadata.yaml
+#> Saving metadata from analysis to /tmp/RtmpyhwMPM/file1bb229c12ff7/metadata.yaml
 #> # A tibble: 99,979 × 21
 #>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
 #>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
@@ -327,9 +327,9 @@ tryCatch(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 12:40:00.927053
+#> Starting at 2026-11-30 14:40:22.929417
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpY5hLrr/file1adb6ede11c6
+#> ℹ Saving output in folder: /tmp/RtmpyhwMPM/file1bb23cde6909
 #> 
 #> 
 #> 
@@ -403,9 +403,9 @@ tidyGWAS(
 #> 
 #> ── Running tidyGWAS 1.0.0 ──────────────────────────────────────────────────────
 #> 
-#> Starting at 2026-11-30 12:40:01.198199
+#> Starting at 2026-11-30 14:40:23.274668
 #> with 100000 rows in input data.frame
-#> ℹ Saving output in folder: /tmp/RtmpY5hLrr/file1adb3efd2478
+#> ℹ Saving output in folder: /tmp/RtmpyhwMPM/file1bb254dc7788
 #> 
 #> 
 #> 
@@ -504,11 +504,11 @@ tidyGWAS(
 #> ℹ Inferring build by matching 10000 rows to GRCh37 and GRCh38
 #> 
 #> 82 snps matched GRCh38, 9997 for GRCh37, inferring build to be 37
-#> ℹ 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles,but which matched after strand-flipping
+#> ℹ 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping
 #> 
 #> ! Removed 21 rows with no dbSNP entry or with incompat alleles
 #> 
-#> /tmp/RtmpY5hLrr/file1adb3efd2478/pipeline_info/removed_nodbsnp.parquet
+#> /tmp/RtmpyhwMPM/file1bb254dc7788/pipeline_info/removed_nodbsnp.parquet
 #> 
 #> 
 #> ── 6) Repairing missings statistics columns if possible ──
@@ -535,9 +535,9 @@ tidyGWAS(
 #> 
 #> ℹ A total of 21 rows were removed
 #> 
-#> ℹ Total running time: 2.6s
+#> ℹ Total running time: 3.1s
 #> 
-#> Saving metadata from analysis to /tmp/RtmpY5hLrr/file1adb3efd2478/metadata.yaml
+#> Saving metadata from analysis to /tmp/RtmpyhwMPM/file1bb254dc7788/metadata.yaml
 #> # A tibble: 99,979 × 21
 #>    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P
 #>    <chr>    <int>    <int> <chr>  <chr>        <chr>       <dbl>  <dbl>    <dbl>
@@ -564,7 +564,7 @@ tidyGWAS returns all its output in a directory.
 ``` r
 
 fs::dir_tree(out)
-#> /tmp/RtmpY5hLrr/file1adb3efd2478
+#> /tmp/RtmpyhwMPM/file1bb254dc7788
 #> ├── metadata.yaml
 #> ├── pipeline_info
 #> │   ├── removed_nodbsnp.parquet
