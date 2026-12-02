@@ -129,6 +129,7 @@ tidyGWAS <- function(
   parsed <- parse_input(tbl, ...)
   tbl <- parsed$tbl
   rows_start <- nrow(tbl)
+  start_ids <- tbl$rowid
   filepaths <- setup_pipeline_paths(output_dir, parsed$filename, save_raw = save_raw)
 
   if (isTRUE(logfile)) {
@@ -245,7 +246,12 @@ tidyGWAS <- function(
     }
   }
 
-  identify_removed_rows(dplyr::select(main, rowid), filepaths, rows_start = rows_start)
+  identify_removed_rows(
+    dplyr::select(main, rowid),
+    filepaths,
+    rows_start = rows_start,
+    start_ids = start_ids
+  )
 
   if (flag_discrep_freq != "None") {
     if (!"EAF" %in% colnames(main)) {
@@ -428,7 +434,8 @@ process_chrpos_track <- function(
 process_rsid_track <- function(
     tbl, build, default_build, dbsnp_path, filepaths, convert_p, allow_duplications
 ) {
-  inferred_build <- default_build
+  effective_build <- if (build == "NA") default_build else build
+  inferred_build <- effective_build
   tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS")))
   orig_tbl <- tbl
   tbl <- update_rsid(tbl, dbsnp_path = dbsnp_path, filepath = filepaths$updated_rsid)
@@ -444,7 +451,7 @@ process_rsid_track <- function(
     main_callback <- make_callback(filepaths$removed_validate_rsid)
     tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
     if (nrow(tbl) > 0L) {
-      main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = default_build)
+      main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = effective_build)
     }
   }
 
@@ -454,7 +461,11 @@ process_rsid_track <- function(
     without_rsid_callback <- make_callback(filepaths$removed_validate_rsid_without_rsid)
     without_rsid <- validate_sumstat(without_rsid, filter_func = without_rsid_callback, convert_p = convert_p)
     if (nrow(without_rsid) > 0L) {
-      without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = build)
+      without_build <- if (build == "NA") infer_build(without_rsid, dbsnp_path = dbsnp_path) else build
+      if (is.null(main)) {
+        inferred_build <- without_build
+      }
+      without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = without_build)
       main <- dplyr::bind_rows(main, without_rsid)
     }
   }

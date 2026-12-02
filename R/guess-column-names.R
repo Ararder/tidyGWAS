@@ -8,9 +8,15 @@ guess_names <- function(tbl) {
   cols <- colnames(tbl)
   #
   cols <- cols[cols != "rowid"]
-  scores <- purrr::map_dbl(formats, \(x) count_matches(cols, x))
+  # Only allow SAIGE template (Allele2 = EffectAllele) when SAIGE signature columns are present
+  eligible_formats <- formats
+  saige_sig <- c("AF_Allele2", "AC_Allele2", "imputationInfo", "Tstat")
+  if (!any(saige_sig %in% cols)) {
+    eligible_formats$SAIGE <- NULL
+  }
+  scores <- purrr::map_dbl(eligible_formats, \(x) count_matches(cols, x))
   best_format_name <- names(scores)[which.max(scores)]
-  best_format      <- formats[[best_format_name]]
+  best_format      <- eligible_formats[[best_format_name]]
 
 
 

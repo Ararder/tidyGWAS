@@ -144,7 +144,7 @@ allele_in_alt <- function(al, alt) {
   out
 }
 
-match_alleles_to_dbsnp <- function(ea, oa, ref, alt, no_entry) {
+match_alleles_to_dbsnp <- function(ea, oa, ref, alt, no_entry, quiet = FALSE) {
   ok_direct <- !no_entry & !is.na(ref) & (
     (ea == ref & allele_in_alt(oa, alt)) |
       (oa == ref & allele_in_alt(ea, alt))
@@ -174,9 +174,11 @@ match_alleles_to_dbsnp <- function(ea, oa, ref, alt, no_entry) {
     strand_flipped[flipped_ok] <- TRUE
   }
 
-  cli::cli_alert_info(
-    "{length(flipped_ok)} rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping"
-  )
+  if (!isTRUE(quiet)) {
+    cli::cli_alert_info(
+      "{length(flipped_ok)} rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping"
+    )
+  }
 
   list(incompat_alleles = incompat, strand_flipped = strand_flipped)
 }
@@ -236,6 +238,7 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
 
   n <- nrow(tbl)
   idx <- rep(NA_integer_, n)
+  ref_col <- paste0("REF_", build)
   if (nrow(dbsnp) > 0L) {
     dt_ref <- data.table::as.data.table(dbsnp)
     ref_ok <- Reduce(`&`, lapply(merge_cols, \(col) !is.na(dt_ref[[col]])))
@@ -244,8 +247,45 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
       in_ok <- Reduce(`&`, lapply(merge_cols, \(col) !is.na(tbl[[col]])))
       if (any(in_ok)) {
         in_idx <- which(in_ok)
-        query <- data.table::as.data.table(tbl[in_idx, merge_cols, drop = FALSE])
+        query <- data.table::as.data.table(lapply(merge_cols, \(col) tbl[[col]][in_idx]))
+        data.table::setnames(query, merge_cols)
         idx[in_idx] <- dt_ref[query, on = merge_cols, mult = "first", which = TRUE]
+
+        # When multiple dbSNP entries share the same key (e.g. multi-RSID sites),
+        # resolve ambiguous rows by selecting the allele-compatible candidate.
+        if (anyDuplicated(dt_ref, by = merge_cols) > 0L) {
+          dup_ref_keys <- unique(dt_ref[duplicated(dt_ref, by = merge_cols), merge_cols, with = FALSE])
+          hit_dup <- !is.na(dup_ref_keys[query, on = merge_cols, mult = "first", which = TRUE])
+          if (any(hit_dup)) {
+            ambig_pos <- in_idx[hit_dup]
+            ambig_q <- query[hit_dup]
+            ambig_q[["..qrow"]] <- ambig_pos
+            dt_ref_id <- dt_ref[, merge_cols, with = FALSE]
+            dt_ref_id[["..ref_idx"]] <- seq_len(nrow(dt_ref))
+            cands <- dt_ref_id[ambig_q, on = merge_cols, allow.cartesian = TRUE, nomatch = NULL]
+            if (nrow(cands) > 0L) {
+              q_i <- cands[["..qrow"]]
+              r_i <- cands[["..ref_idx"]]
+              m_res <- match_alleles_to_dbsnp(
+                ea = tbl$EffectAllele[q_i],
+                oa = tbl$OtherAllele[q_i],
+                ref = dt_ref[[ref_col]][r_i],
+                alt = dt_ref[[alt_col]][r_i],
+                no_entry = rep(FALSE, length(r_i)),
+                quiet = TRUE
+              )
+              has_b38 <- !is.na(dt_ref[["POS_38"]][r_i]) & !is.na(dt_ref[["REF_38"]][r_i])
+              rank_val <- ifelse(!m_res$incompat_alleles & !m_res$strand_flipped, 0L,
+                ifelse(!m_res$incompat_alleles, 1L, 2L)
+              ) + ifelse(has_b38, 0L, 4L)
+              ord <- order(q_i, rank_val, dt_ref[["RSID"]][r_i], r_i)
+              q_ord <- q_i[ord]
+              r_ord <- r_i[ord]
+              best <- !duplicated(q_ord)
+              idx[q_ord[best]] <- r_ord[best]
+            }
+          }
+        }
       }
     }
   } else {
@@ -263,10 +303,9 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
   tbl$REF_37 <- dt_ref[["REF_37"]][idx]
   tbl$REF_38 <- dt_ref[["REF_38"]][idx]
 
-  no_entry <- is.na(idx)
+  no_entry <- is.na(idx) | is.na(tbl$POS_38) | is.na(tbl$REF_38)
   tbl$no_dbsnp_entry <- no_entry
 
-  ref_col <- paste0("REF_", build)
   allele_res <- match_alleles_to_dbsnp(
     ea = tbl$EffectAllele,
     oa = tbl$OtherAllele,

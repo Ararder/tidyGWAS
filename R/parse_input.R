@@ -1,9 +1,6 @@
 parse_input <- function(tbl, ...) {
-  # -------------------------------------------------------------------------
-
-  prevent_err(...)
   args <- rlang::list2(...)
-  if("delim" %in% names(args)) {
+  if ("delim" %in% names(args)) {
     cli::cli_alert_warning(
       "
           The use of the delim argument has been superceded.
@@ -11,57 +8,55 @@ parse_input <- function(tbl, ...) {
           In most instances this should result in automatic detection of the delimiter.
           Arguments can still be passed from tidyGWAS() to fread() with ..."
     )
+    args$delim <- NULL
   }
 
-
-
-  # -------------------------------------------------------------------------
-  if(is_data_frame(tbl)) {
+  local_path <- NULL
+  if (is_data_frame(tbl)) {
     gwas <- tbl
   } else if (is_gwas_catalog(tbl)) {
-
     cli::cli_alert_success(
       "Detected a study ID: {.emph {tbl}}. Fetching data from the GWAS Catalog"
     )
     fp <- from_gwas_catalog(study_id = tbl)
+    local_path <- fp
     gwas <- arrow::read_delim_arrow(fp, delim = "\t")
-
-  } else if(is_url(tbl)) {
-
-
-    tempdir <- tempdir()
-    dest <- file.path(tempdir, basename(tbl))
+  } else if (is_url(tbl)) {
+    clean_url <- sub("[?#].*$", "", tbl)
+    dest <- file.path(tempdir(), basename(clean_url))
     cli::cli_alert_info(
       "Detected a URL: {.emph {tbl}}. Attempting to download the file.,
       Saving to {.path {dest}}
-      ")
-
-
+      "
+    )
     curl::curl_download(
       url = tbl,
       destfile = dest,
-      quiet = FALSE,
+      quiet = FALSE
     )
-
-    gwas <- data.table::fread(dest)
-
-
+    local_path <- dest
+    gwas <- do.call(data.table::fread, c(list(input = dest), args))
   } else if (is_local_filepath(tbl)) {
-
-    gwas <- data.table::fread(tbl, ...)
+    local_path <- tbl
+    gwas <- do.call(data.table::fread, c(list(input = tbl), args))
+  } else {
+    cli::cli_abort(
+      "Input {.val {tbl}} is not a data.frame, GWAS Catalog study ID, URL, or existing local file."
+    )
   }
 
-
-
-
-  if(rlang::is_scalar_character(tbl)) {
-    filename <- basename(tbl)
-    md5 <- tools::md5sum(tbl)
+  if (!is.null(local_path)) {
+    filename <- basename(local_path)
+    md5 <- tools::md5sum(local_path)
   } else {
     filename <- "raw"
     md5 <- NULL
   }
 
+  if (anyDuplicated(colnames(gwas)) > 0L) {
+    dups <- unique(colnames(gwas)[duplicated(colnames(gwas))])
+    cli::cli_abort("Input data contains duplicate column name(s): {.val {dups}}.")
+  }
 
   if (!"rowid" %in% colnames(gwas)) {
     gwas$rowid <- seq_len(nrow(gwas))
@@ -113,10 +108,6 @@ is_data_frame <- function(x) {
 is_local_filepath <- function(obj) {
   file.exists(obj)
 
-}
-
-prevent_err <- function(delim) {
-  return(NULL)
 }
 
 # Part 1: column standardization & extra-column extraction --------------------

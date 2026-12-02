@@ -127,6 +127,30 @@ formats <- list(
     P = "pval",
     B = "beta",
     SE = "sebeta"
+  ),
+  BOLT_LMM = list(
+    CHR = "CHR",
+    POS = "BP",
+    RSID = "SNP",
+    EffectAllele = "ALLELE1",
+    OtherAllele = "ALLELE0",
+    EAF = "A1FREQ",
+    B = "BETA",
+    SE = "SE",
+    P = "P_BOLT_LMM"
+  ),
+  SAIGE = list(
+    CHR = "CHR",
+    POS = "POS",
+    RSID = "SNPID",
+    EffectAllele = "Allele2",
+    OtherAllele = "Allele1",
+    EAF = "AF_Allele2",
+    INFO = "imputationInfo",
+    N = "N",
+    B = "BETA",
+    SE = "SE",
+    P = "p.value"
   )
 
 )

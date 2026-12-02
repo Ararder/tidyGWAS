@@ -27,7 +27,7 @@ remove_rows_with_na <- function(tbl, columns, filepath) {
     return(tbl)
   }
 
-  is_na <- Reduce(`|`, lapply(tbl[columns], is.na))
+  is_na <- Reduce(`|`, lapply(as.list(tbl)[columns], is.na))
   if (any(is_na)) {
     na_rows <- dplyr::tibble(rowid = tbl$rowid[is_na])
     cli::cli_alert_danger("Found {nrow(na_rows)} rows with missing values in {columns}. These are removed: ")
@@ -57,7 +57,7 @@ remove_duplicates <- function(tbl, columns = NULL, filepath) {
     return(tbl)
   }
 
-  dt_keys <- data.table::as.data.table(tbl[, columns, drop = FALSE])
+  dt_keys <- data.table::as.data.table(as.list(tbl)[columns])
   if (!anyDuplicated(dt_keys)) {
     cli::cli_alert_success("Found no duplications")
     return(tbl)
@@ -80,6 +80,18 @@ remove_duplicates <- function(tbl, columns = NULL, filepath) {
   tbl[-drop_idx, , drop = FALSE]
 }
 
+
+validate_indel_alleles <- function(tbl) {
+  ea <- trimws(toupper(as.character(tbl$EffectAllele)))
+  oa <- trimws(toupper(as.character(tbl$OtherAllele)))
+  valid_pat <- "^(?:[ACGT]+|[DI][0-9]*|R)$"
+  bad_ea <- is.na(ea) | !grepl(valid_pat, ea)
+  bad_oa <- is.na(oa) | !grepl(valid_pat, oa) | (!is.na(ea) & oa == ea)
+  tbl$EffectAllele <- ea
+  tbl$OtherAllele <- oa
+  tbl$invalid_indel_alleles <- bad_ea | bad_oa
+  tbl
+}
 
 detect_indels <- function(tbl, indel_strategy, filepaths, convert_p, dbsnp_path) {
   cli::cli_ol(c(
@@ -112,6 +124,7 @@ detect_indels <- function(tbl, indel_strategy, filepaths, convert_p, dbsnp_path)
     indels <- dplyr::filter(indels, FALSE)
   } else if(nrow(indels) > 0 & indel_strategy == "keep") {
 
+    indels <- validate_indel_alleles(indels)
     indels <- validate_sumstat(
       tbl = indels,
       remove_cols = c("EffectAllele", "OtherAllele"),
@@ -120,6 +133,7 @@ detect_indels <- function(tbl, indel_strategy, filepaths, convert_p, dbsnp_path)
     )
 
   } else if(nrow(indels) > 0 & indel_strategy == "qc") {
+    indels <- validate_indel_alleles(indels)
     indels <- validate_sumstat(
       tbl = indels,
       remove_cols = c("EffectAllele", "OtherAllele"),

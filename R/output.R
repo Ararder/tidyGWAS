@@ -134,11 +134,18 @@ write_finished_tidyGWAS <- function(
   }
 }
 
-identify_removed_rows <- function(finished, filepaths, rows_start = NULL) {
-  start_ids <- if (!is.null(rows_start)) {
+identify_removed_rows <- function(finished, filepaths, rows_start = NULL, start_ids = NULL) {
+  start_ids <- if (!is.null(start_ids)) {
+    start_ids
+  } else if (!is.null(rows_start)) {
     seq_len(rows_start)
   } else {
     arrow::read_parquet(filepaths$raw_sumstats, col_select = "rowid")$rowid
+  }
+  if (anyDuplicated(finished$rowid) > 0L) {
+    cli::cli_alert_danger(
+      "WARNING: Duplicate rowid(s) detected in cleaned output ({sum(duplicated(finished$rowid))} extra rows). A join may have multiplied rows."
+    )
   }
   removed_ids <- setdiff(start_ids, finished$rowid)
 

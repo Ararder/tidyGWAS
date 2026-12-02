@@ -378,25 +378,26 @@ make_callback <- function(id) {
       return(tbl)
     }
 
-    any_bad <- Reduce(`|`, tbl[lgl_cols])
+    any_bad <- Reduce(`|`, as.list(tbl)[lgl_cols])
     any_bad[is.na(any_bad)] <- FALSE
 
     if (any(any_bad)) {
-      remove <- tbl[any_bad, c("rowid", lgl_cols), drop = FALSE]
-      counts <- vapply(remove[lgl_cols], \(x) sum(x, na.rm = TRUE), numeric(1L))
+      remove <- dplyr::select(tbl[any_bad, , drop = FALSE], dplyr::all_of(c("rowid", lgl_cols)))
+      counts <- vapply(as.list(remove)[lgl_cols], \(x) sum(x, na.rm = TRUE), numeric(1L))
       counts <- counts[counts > 0]
       cli::cli_h3("Listing how many rows are removed per flag: ")
       cli::cli_dl(counts)
       cli::cli_li("Removed a total of {nrow(remove)} rows: {.file {outpath}}")
       arrow::write_parquet(remove, outpath)
-      tbl[lgl_cols] <- NULL
-      return(tbl[!any_bad, , drop = FALSE])
+      return(dplyr::select(tbl[!any_bad, , drop = FALSE], -dplyr::all_of(lgl_cols)))
     }
 
     cli::cli_h3("{.emph All rows passed validation}")
-    arrow::write_parquet(tbl[0L, c("rowid", lgl_cols), drop = FALSE], outpath)
-    tbl[lgl_cols] <- NULL
-    tbl
+    arrow::write_parquet(
+      dplyr::select(tbl[0L, , drop = FALSE], dplyr::all_of(c("rowid", lgl_cols))),
+      outpath
+    )
+    dplyr::select(tbl, -dplyr::all_of(lgl_cols))
   }
 
   callback

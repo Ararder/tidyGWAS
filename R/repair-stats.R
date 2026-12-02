@@ -100,13 +100,23 @@ repair_stats <- function(tbl, dbsnp_path, impute_freq = c("None", "EUR", "AMR", 
 beta_from_z_eaf_n <- function(Z, EAF, N) {
   # ref https://www.biostars.org/p/319584/
   # and https://www.nature.com/articles/ng.3538
-  Z / sqrt((2*EAF*(1 - EAF)) * (N + (Z^2)))
+  valid <- is.finite(Z) & is.finite(EAF) & EAF > 0 & EAF < 1 & is.finite(N) & N > 0
+  out <- rep(NA_real_, length(valid))
+  if (any(valid)) {
+    out[valid] <- Z[valid] / sqrt((2 * EAF[valid] * (1 - EAF[valid])) * (N[valid] + (Z[valid]^2)))
+  }
+  out
 }
 
 se_from_z_eaf_n <- function(Z, EAF, N) {
   # ref https://www.biostars.org/p/319584/
   # https://www.nature.com/articles/ng.3538
-  1/sqrt((2*EAF)*(1-(EAF))*(N+(Z^2)))
+  valid <- is.finite(Z) & is.finite(EAF) & EAF > 0 & EAF < 1 & is.finite(N) & N > 0
+  out <- rep(NA_real_, length(valid))
+  if (any(valid)) {
+    out[valid] <- 1 / sqrt((2 * EAF[valid]) * (1 - EAF[valid]) * (N[valid] + (Z[valid]^2)))
+  }
+  out
 }
 
 z_from_p_b <- function(pvalue, beta) {
@@ -201,7 +211,8 @@ match_eaf_ref <- function(tbl, dbsnp_path, pop = NULL, impute_freq_file = NULL) 
   ref_dt <- unique(ref_dt, by = key_cols)
 
   in_idx <- which(valid_in)
-  query_direct <- data.table::as.data.table(tbl[in_idx, key_cols, drop = FALSE])
+  query_direct <- data.table::as.data.table(lapply(key_cols, \(col) tbl[[col]][in_idx]))
+  data.table::setnames(query_direct, key_cols)
   if ("POS_38" %in% key_cols) {
     query_direct[["POS_38"]] <- as.integer(query_direct[["POS_38"]])
   }

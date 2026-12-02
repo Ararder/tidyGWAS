@@ -53,7 +53,7 @@ flag_duplicates <- function(tbl, column = c("rsid", "chr_pos", "chr_pos_ref_alt"
       is_dup <- (duplicated(x) | duplicated(x, fromLast = TRUE)) & !has_na
     }
   } else {
-    key_dt <- data.table::as.data.table(tbl[, columns, drop = FALSE])
+    key_dt <- data.table::as.data.table(as.list(tbl)[columns])
     has_na <- Reduce(`|`, lapply(key_dt, is.na))
     if (!anyDuplicated(key_dt)) {
       is_dup <- logical(nrow(tbl))
