@@ -500,3 +500,103 @@ test_that("update_rsid() handles duplicate ref keys, uppercase targets, data.tab
   expect_identical(res_nomatch$RSID, c("rs2100001", "X:990000", NA_character_))
   expect_false(file.exists(fp_nomatch))
 })
+
+test_that("process_rsid_track() uses one consistent inferred build across RSID and CHR:POS rows", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  # rs1000004 has build-specific alleles: GRCh37 = A/G vs GRCh38 = A/T.
+  # Pair rs1000004 (A/T, valid ONLY on GRCh38) with GRCh38 CHR:POS entries in RSID column
+  # while build = "NA" and default_build = "37".
+  mixed_rsid_b38 <- dplyr::tibble(
+    RSID = c("rs1000004", "1:110000", "1:210000"),
+    EffectAllele = c("T", "G", "C"),
+    OtherAllele = c("A", "A", "T"),
+    B = c(0.02, 0.05, -0.04),
+    SE = c(0.01, 0.01, 0.02),
+    P = c(0.0455, 5.7e-7, 0.0455),
+    N = c(50000L, 50000L, 50000L)
+  )
+
+  out_dir <- file.path(withr::local_tempdir(), "mixed_rsid_b38")
+  expect_warning(
+    res <- tidyGWAS(
+      mixed_rsid_b38,
+      dbsnp_path = syn_dbsnp,
+      build = "NA",
+      default_build = "37",
+      output_dir = out_dir
+    ),
+    regexp = "GRCh38.*default_build.*split-build"
+  )
+  expect_valid_tidygwas_output(res, out_dir = out_dir, input_nrow = 3L)
+  expect_identical(nrow(res), 3L)
+  expect_true("rs1000004" %in% res$RSID)
+  expect_setequal(res$RSID, c("rs1000004", "rs1000001", "rs1000002"))
+  expect_identical(yaml::read_yaml(file.path(out_dir, "metadata.yaml"))$inferred_build, "38")
+
+  # When CHR:POS entries match default_build ("37"), no override warning is emitted
+  mixed_rsid_b37 <- dplyr::tibble(
+    RSID = c("rs1000004", "1:100000", "1:200000"),
+    EffectAllele = c("G", "G", "C"),
+    OtherAllele = c("A", "A", "T"),
+    B = c(0.02, 0.05, -0.04),
+    SE = c(0.01, 0.01, 0.02),
+    P = c(0.0455, 5.7e-7, 0.0455),
+    N = c(50000L, 50000L, 50000L)
+  )
+  out_dir37 <- file.path(withr::local_tempdir(), "mixed_rsid_b37")
+  expect_no_warning(
+    res37 <- tidyGWAS(
+      mixed_rsid_b37,
+      dbsnp_path = syn_dbsnp,
+      build = "NA",
+      default_build = "37",
+      output_dir = out_dir37
+    )
+  )
+  expect_identical(nrow(res37), 3L)
+  expect_identical(yaml::read_yaml(file.path(out_dir37, "metadata.yaml"))$inferred_build, "37")
+})
+
+test_that("infer_build() warns on genuinely mixed-build coordinates without false-firing on single-build or shared-pos data", {
+  tmp_dbsnp <- withr::local_tempdir()
+  n_var <- 30L
+  v155 <- dplyr::tibble(
+    POS_37 = seq(100000L, by = 1000L, length.out = n_var),
+    POS_38 = seq(200000L, by = 1000L, length.out = n_var),
+    RSID = seq_len(n_var) + 500000L,
+    REF_37 = rep("A", n_var),
+    REF_38 = rep("A", n_var),
+    ALT_37 = rep("G", n_var),
+    ALT_38 = rep("G", n_var),
+    CHR = c(rep("1", n_var - 1L), "X")
+  )
+  arrow::write_dataset(dplyr::group_by(v155, CHR), file.path(tmp_dbsnp, "v155"))
+
+  # 1. Genuine mixed-build input: 12 GRCh37-only + 12 GRCh38-only coords -> critical warning
+  mixed_tbl <- dplyr::tibble(
+    CHR = rep("1", 24L),
+    POS = c(v155$POS_37[1:12], v155$POS_38[13:24])
+  )
+  expect_warning(
+    b_mix <- infer_build(mixed_tbl, dbsnp_path = tmp_dbsnp),
+    regexp = "BOTH GRCh37 and GRCh38"
+  )
+  expect_true(b_mix %in% c("37", "38"))
+
+  # 2. Pure GRCh37 input -> no warning, returns "37"
+  pure_37 <- dplyr::tibble(CHR = rep("1", 20L), POS = v155$POS_37[1:20])
+  expect_no_warning(b_37 <- infer_build(pure_37, dbsnp_path = tmp_dbsnp))
+  expect_identical(b_37, "37")
+
+  # 3. Pure GRCh38 input -> no warning, returns "38"
+  pure_38 <- dplyr::tibble(CHR = rep("1", 20L), POS = v155$POS_38[1:20])
+  expect_no_warning(b_38 <- infer_build(pure_38, dbsnp_path = tmp_dbsnp))
+  expect_identical(b_38, "38")
+
+  # 4. Shared POS_37 == POS_38 dataset -> no warning (b37_only == 0, b38_only == 0)
+  tmp_shared <- withr::local_tempdir()
+  v155_shared <- dplyr::mutate(v155, POS_38 = POS_37)
+  arrow::write_dataset(dplyr::group_by(v155_shared, CHR), file.path(tmp_shared, "v155"))
+  shared_tbl <- dplyr::tibble(CHR = rep("1", 20L), POS = v155_shared$POS_37[1:20])
+  expect_no_warning(infer_build(shared_tbl, dbsnp_path = tmp_shared))
+})

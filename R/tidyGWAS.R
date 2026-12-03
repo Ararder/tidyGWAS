@@ -435,7 +435,6 @@ process_rsid_track <- function(
     tbl, build, default_build, dbsnp_path, filepaths, convert_p, allow_duplications
 ) {
   effective_build <- if (build == "NA") default_build else build
-  inferred_build <- effective_build
   tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS")))
   orig_tbl <- tbl
   tbl <- update_rsid(tbl, dbsnp_path = dbsnp_path, filepath = filepaths$updated_rsid)
@@ -444,15 +443,11 @@ process_rsid_track <- function(
   without_rsid <- rsid_split$without_rsid
   tbl <- rsid_split$main
 
-  main <- NULL
   if (nrow(tbl) > 0L) {
     cli::cli_h3("4a) Validating columns with a valid RSID")
     cli::cli_inform("Number of rows with valid RSID: {nrow(tbl)}")
     main_callback <- make_callback(filepaths$removed_validate_rsid)
     tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
-    if (nrow(tbl) > 0L) {
-      main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = effective_build)
-    }
   }
 
   if (!is.null(without_rsid) && nrow(without_rsid) > 0L) {
@@ -460,14 +455,29 @@ process_rsid_track <- function(
     cli::cli_inform("Number of rows with CHR:POS in RSID column: {nrow(without_rsid)}")
     without_rsid_callback <- make_callback(filepaths$removed_validate_rsid_without_rsid)
     without_rsid <- validate_sumstat(without_rsid, filter_func = without_rsid_callback, convert_p = convert_p)
-    if (nrow(without_rsid) > 0L) {
-      without_build <- if (build == "NA") infer_build(without_rsid, dbsnp_path = dbsnp_path) else build
-      if (is.null(main)) {
-        inferred_build <- without_build
-      }
-      without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = without_build)
-      main <- dplyr::bind_rows(main, without_rsid)
+  }
+
+  if (build == "NA" && !is.null(without_rsid) && nrow(without_rsid) > 0L) {
+    effective_build <- infer_build(without_rsid, dbsnp_path = dbsnp_path)
+    if (nrow(tbl) > 0L && effective_build != default_build) {
+      cli::cli_warn(
+        paste0(
+          "CHR:POS entries in {.field RSID} inferred genome build GRCh{effective_build} ",
+          "(differing from {.arg default_build} = {.val {default_build}}). ",
+          "Aligning the entire RSID track to GRCh{effective_build} to avoid split-build alignment."
+        )
+      )
     }
+  }
+
+  main <- NULL
+  if (nrow(tbl) > 0L) {
+    main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = effective_build)
+  }
+
+  if (!is.null(without_rsid) && nrow(without_rsid) > 0L) {
+    without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = effective_build)
+    main <- dplyr::bind_rows(main, without_rsid)
   }
 
   if (is.null(main)) {
@@ -491,7 +501,7 @@ process_rsid_track <- function(
     )
   }
 
-  list(main = main, inferred_build = inferred_build)
+  list(main = main, inferred_build = effective_build)
 }
 
 merge_indels_and_flag_multiallelic <- function(main, indels, inferred_build) {

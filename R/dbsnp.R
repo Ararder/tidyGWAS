@@ -37,6 +37,26 @@ infer_build <- function(tbl, dbsnp_path, n_snps = 10000) {
   if (nrow(b37) > nrow(b38)) build <- "37" else build <- "38"
   cli::cli_inform("{nrow(b38)} snps matched GRCh38, {nrow(b37)} for GRCh37, inferring build to be {build}")
 
+  sub_chr <- as.character(subset$CHR)
+  sub_pos <- as.integer(subset$POS)
+  valid_sub <- !is.na(sub_chr) & !is.na(sub_pos)
+  if (any(valid_sub)) {
+    sub_keys <- unique(paste0(sub_chr[valid_sub], ":", sub_pos[valid_sub]))
+    b37_keys <- if (nrow(b37) > 0L) unique(paste0(as.character(b37$CHR), ":", as.integer(b37$POS_37))) else character()
+    b38_keys <- if (nrow(b38) > 0L) unique(paste0(as.character(b38$CHR), ":", as.integer(b38$POS_38))) else character()
+    in_37 <- sub_keys %in% b37_keys
+    in_38 <- sub_keys %in% b38_keys
+    b37_only <- sum(in_37 & !in_38)
+    b38_only <- sum(in_38 & !in_37)
+    if (b37_only >= 10L && b38_only >= 10L && min(b37_only, b38_only) / max(b37_only, b38_only) >= 0.1) {
+      cli::cli_warn(c(
+        "Input appears to contain variants from BOTH GRCh37 and GRCh38!",
+        "!" = "{b37_only} sampled coordinate{?s} matched only GRCh37 and {b38_only} matched only GRCh38.",
+        "i" = "Proceeding with GRCh{build}; variants on the other genome build may be misaligned or dropped. Split input by genome build before running {.fn tidyGWAS}."
+      ))
+    }
+  }
+
   build
 }
 

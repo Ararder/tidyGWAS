@@ -120,12 +120,50 @@ prepare_input_columns <- function(
     ControlN = NULL,
     N = NULL
 ) {
+  orig_cols <- colnames(tbl)
+
   if (!is.null(CaseN)) tbl <- dplyr::mutate(tbl, CaseN = {{ CaseN }})
   if (!is.null(ControlN)) tbl <- dplyr::mutate(tbl, ControlN = {{ ControlN }})
   if (!is.null(N)) tbl <- dplyr::mutate(tbl, N = {{ N }})
 
+  user_mapped_other <- !is.null(column_names) && ("OtherAllele" %in% names(column_names))
+  if (!user_mapped_other && !("OtherAllele" %in% colnames(tbl))) {
+    upper_cols <- toupper(colnames(tbl))
+    is_plink2_no_omitted <- (
+      all(c("#CHROM", "POS", "A1", "REF", "ALT") %in% upper_cols) ||
+        (
+          all(c("CHROM", "POS", "A1", "REF", "ALT") %in% upper_cols) &&
+            any(c("OBS_CT", "T_STAT", "Z_STAT", "LOG(OR)_SE", "TEST") %in% upper_cols)
+        )
+    ) && !any(c("OMITTED", "AX", "A2") %in% upper_cols)
+
+    if (is_plink2_no_omitted) {
+      a1_col <- colnames(tbl)[match("A1", upper_cols)]
+      ref_col <- colnames(tbl)[match("REF", upper_cols)]
+      alt_col <- colnames(tbl)[match("ALT", upper_cols)]
+      a1_v <- trimws(toupper(as.character(tbl[[a1_col]])))
+      ref_v <- trimws(toupper(as.character(tbl[[ref_col]])))
+      alt_v <- trimws(toupper(as.character(tbl[[alt_col]])))
+      multi_alt <- !is.na(alt_v) & grepl(",", alt_v, fixed = TRUE)
+      tbl$OtherAllele <- dplyr::case_when(
+        multi_alt ~ NA_character_,
+        !is.na(a1_v) & !is.na(alt_v) & a1_v == alt_v ~ ref_v,
+        !is.na(a1_v) & !is.na(ref_v) & a1_v == ref_v ~ alt_v,
+        TRUE ~ NA_character_
+      )
+      n_na_other <- sum(is.na(tbl$OtherAllele))
+      cli::cli_alert_info(
+        paste0(
+          "Detected PLINK2 `.glm` format without `OMITTED`/`AX`; derived {.field OtherAllele} ",
+          "from `REF`, `ALT`, and `A1` ({n_na_other} row{?s} with multi-allelic `ALT` or ",
+          "unmatched alleles set to NA and will be filtered)."
+        )
+      )
+    }
+  }
+
   if (is.null(column_names)) {
-    tbl <- guess_names(tbl)
+    tbl <- guess_names(tbl, orig_cols = orig_cols)
   } else {
     nm <- names(column_names)
     if (is.null(nm) || any(is.na(nm) | nm == "")) {
@@ -152,7 +190,7 @@ prepare_input_columns <- function(
       tbl <- dplyr::select(tbl, -dplyr::all_of(overwritten))
     }
     tbl <- dplyr::rename(tbl, !!!column_names)
-    tbl <- guess_names(tbl)
+    tbl <- guess_names(tbl, orig_cols = orig_cols)
   }
 
   extra_columns <- character()

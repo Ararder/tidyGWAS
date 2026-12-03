@@ -2,26 +2,29 @@
 
 
 
-guess_names <- function(tbl) {
+guess_names <- function(tbl, orig_cols = colnames(tbl)) {
 
   # find best mapping
   cols <- colnames(tbl)
-  #
   cols <- cols[cols != "rowid"]
+  score_cols <- orig_cols[orig_cols != "rowid"]
+
   # Only allow SAIGE template (Allele2 = EffectAllele) when SAIGE signature columns are present
   eligible_formats <- formats
   saige_sig <- c("AF_Allele2", "AC_Allele2", "imputationInfo", "Tstat")
-  if (!any(saige_sig %in% cols)) {
+  if (!any(toupper(saige_sig) %in% toupper(score_cols))) {
     eligible_formats$SAIGE <- NULL
   }
-  scores <- purrr::map_dbl(eligible_formats, \(x) count_matches(cols, x))
+  # Only allow FINNGEN template (alt = EffectAllele, ref = OtherAllele) when FinnGen signature columns are present
+  finngen_sig <- c("RSIDS", "AF_ALT", "MLOGP", "NEAREST_GENES", "AF_ALT_CASES", "AF_ALT_CONTROLS")
+  if (!any(finngen_sig %in% toupper(score_cols))) {
+    eligible_formats$FINNGEN <- NULL
+  }
+  scores <- purrr::map_dbl(eligible_formats, \(x) count_matches(score_cols, x))
   best_format_name <- names(scores)[which.max(scores)]
   best_format      <- eligible_formats[[best_format_name]]
 
-
-
-
-  success <- best_format[best_format %in% cols]
+  success <- match_template_cols(best_format, cols)
   # Avoid renaming into a target column name that already exists under a different source column
   keep_template <- purrr::imap_lgl(success, \(src, target) {
     !(target %in% cols && src != target)
@@ -67,10 +70,11 @@ guess_names <- function(tbl) {
     if(length(succesful_mapping) > 0) {
       for(i in seq_along(succesful_mapping)) cli::cli_alert_success("{names(succesful_mapping)[i]} -> {succesful_mapping[i]}")
       ambig_allele_cols <- c("REF", "REFERENCE_ALLELE", "REF_ALLELE", "REFERENCEALLELE", "ALT", "ALT_ALLELE")
-      mapped_ambig <- unname(succesful_mapping)[toupper(unname(succesful_mapping)) %in% ambig_allele_cols]
-      if (length(mapped_ambig) > 0L) {
+      ambig_mapped <- succesful_mapping[toupper(unname(succesful_mapping)) %in% ambig_allele_cols]
+      if (length(ambig_mapped) > 0L) {
+        mapped_pairs <- paste0("`", names(ambig_mapped), "` <- `", unname(ambig_mapped), "`")
         cli::cli_warn(c(
-          "Mapped ambiguous allele column(s) {.val {mapped_ambig}} via the fallback dictionary (`REF` -> `EffectAllele`, `ALT` -> `OtherAllele`).",
+          "Mapped ambiguous allele column(s) via the fallback dictionary: {paste(mapped_pairs, collapse = ', ')}.",
           "i" = "Many GWAS formats (e.g. VCF, Pan-UKB, OpenGWAS) report effects relative to `ALT` as `EffectAllele`, which is the opposite orientation.",
           "i" = "Verify effect allele direction or pass explicit {.arg column_names} (e.g. `column_names = list(EffectAllele = \"ALT\", OtherAllele = \"REF\")`)."
         ))
@@ -103,7 +107,19 @@ guess_names <- function(tbl) {
 
 count_matches <- function(cnames, fmt) {
   fmt_cols <- unname(unlist(fmt))
-  sum(fmt_cols %in% cnames)
+  sum(toupper(fmt_cols) %in% toupper(cnames))
+}
+
+match_template_cols <- function(fmt, cols) {
+  cols_upper <- toupper(cols)
+  matched <- purrr::map_chr(fmt, \(src_tmpl) {
+    if (src_tmpl %in% cols) {
+      return(src_tmpl)
+    }
+    idx <- match(toupper(src_tmpl), cols_upper)
+    if (is.na(idx)) NA_character_ else cols[[idx]]
+  })
+  matched[!is.na(matched)]
 }
 
 find_match <- function(name, dict) {
