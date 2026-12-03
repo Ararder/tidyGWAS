@@ -355,48 +355,118 @@ check_incompat_alleles <- function(tbl, dbsnp_df, build = c("37", "38")) {
   )
 }
 
-update_rsid <- function(tbl, filepath, dbsnp_path) {
+update_rsid <- function(tbl, filepath, dbsnp_path, max_hops = 10L) {
   if (nrow(tbl) == 0L) {
     return(tbl)
   }
 
-  rs <- trimws(as.character(tbl$RSID))
-  is_rs <- grepl("^rs", rs, ignore.case = TRUE)
+  orig_rs <- trimws(as.character(tbl$RSID))
+  is_rs <- !is.na(orig_rs) & grepl("^rs", orig_rs, ignore.case = TRUE)
   if (any(is_rs)) {
-    rs[is_rs] <- tolower(rs[is_rs])
+    orig_rs[is_rs] <- tolower(orig_rs[is_rs])
   }
-  tbl$RSID <- rs
+  tbl$RSID <- orig_rs
+
+  curr_rs <- orig_rs
+  active <- which(is_rs)
+  if (length(active) == 0L) {
+    cli::cli_li("Found no RSIDs that has been merged")
+    return(tbl)
+  }
 
   dset <- arrow::open_dataset(file.path(dbsnp_path, "refsnp-merged", "part-0.parquet"))
-  rs_keys <- unique(rs[!is.na(rs) & is_rs])
-  updates <- if (length(rs_keys) > 0L) {
-    dset |>
-      dplyr::semi_join(arrow::arrow_table(old_RSID = rs_keys), by = "old_RSID") |>
-      dplyr::collect()
-  } else {
-    dplyr::tibble(old_RSID = character(), RSID = character())
+  fetched_keys <- character()
+  map_old <- character()
+  map_new <- character()
+  history <- list()
+
+  for (hop in seq_len(max_hops)) {
+    if (length(active) == 0L) {
+      break
+    }
+
+    active_keys <- unique(curr_rs[active])
+    to_fetch <- if (length(fetched_keys) == 0L) {
+      active_keys
+    } else {
+      active_keys[!(active_keys %in% fetched_keys)]
+    }
+
+    if (length(to_fetch) > 0L) {
+      updates <- dset |>
+        dplyr::semi_join(arrow::arrow_table(old_RSID = to_fetch), by = "old_RSID") |>
+        dplyr::collect()
+      fetched_keys <- c(fetched_keys, to_fetch)
+
+      if (nrow(updates) > 0L) {
+        old_k <- as.character(updates$old_RSID)
+        new_k <- tolower(trimws(as.character(updates$RSID)))
+        valid <- !is.na(old_k) & nzchar(old_k) & !is.na(new_k) & nzchar(new_k) & new_k != old_k
+        if (any(valid)) {
+          old_k <- old_k[valid]
+          new_k <- new_k[valid]
+          keep_first <- !duplicated(old_k)
+          map_old <- c(map_old, old_k[keep_first])
+          map_new <- c(map_new, new_k[keep_first])
+        }
+      }
+    }
+
+    if (length(map_old) == 0L) {
+      break
+    }
+
+    m <- match(curr_rs[active], map_old)
+    matched <- which(!is.na(m))
+    if (length(matched) == 0L) {
+      break
+    }
+
+    active_hit <- active[matched]
+    next_rs <- map_new[m[matched]]
+
+    if (hop == 1L) {
+      history <- list(orig_rs[active_hit], next_rs)
+      curr_rs[active_hit] <- next_rs
+      active <- active_hit
+    } else {
+      history <- lapply(history, `[`, matched)
+      seen <- Reduce(`|`, lapply(history, \(prev) next_rs == prev))
+      if (any(seen)) {
+        returned_orig <- seen & (next_rs == orig_rs[active_hit])
+        if (any(returned_orig)) {
+          curr_rs[active_hit[returned_orig]] <- orig_rs[active_hit[returned_orig]]
+        }
+        keep_adv <- !seen
+        if (!any(keep_adv)) {
+          break
+        }
+        active_hit <- active_hit[keep_adv]
+        next_rs <- next_rs[keep_adv]
+        history <- lapply(history, `[`, keep_adv)
+      }
+      curr_rs[active_hit] <- next_rs
+      history[[length(history) + 1L]] <- next_rs
+      active <- active_hit
+    }
   }
 
-  if (nrow(updates) == 0L) {
+  changed <- which(!is.na(orig_rs) & !is.na(curr_rs) & curr_rs != orig_rs)
+  if (length(changed) == 0L) {
     cli::cli_li("Found no RSIDs that has been merged")
     return(tbl)
   }
 
-  m <- match(tbl$RSID, updates$old_RSID)
-  hit <- which(!is.na(m))
-  if (length(hit) == 0L) {
-    cli::cli_li("Found no RSIDs that has been merged")
-    return(tbl)
-  }
+  tbl$RSID <- curr_rs
 
-  old_vals <- tbl$RSID[hit]
-  new_vals <- updates$RSID[m[hit]]
-  tbl$RSID[hit] <- new_vals
-
-  cli::cli_alert_success("{length(hit)} rows with updated RSID")
+  cli::cli_alert_success("{length(changed)} rows with updated RSID")
   cli::cli_li("{.file {filepath}}")
   arrow::write_parquet(
-    dplyr::tibble(rowid = tbl$rowid[hit], RSID = new_vals, old_RSID = old_vals),
+    dplyr::tibble(
+      rowid = tbl$rowid[changed],
+      RSID = curr_rs[changed],
+      old_RSID = orig_rs[changed]
+    ),
     filepath
   )
 

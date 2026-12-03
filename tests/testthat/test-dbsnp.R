@@ -244,3 +244,259 @@ test_that("allele_in_alt() matches exact comma-delimited tokens without substrin
     c(TRUE, TRUE, TRUE, FALSE, FALSE)
   )
 })
+
+test_that("update_rsid() resolves 1-hop, 2-hop, 3-hop, and 7-hop merge chains and respects max_hops", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  merged_tbl <- dplyr::tibble(
+    old_RSID = c(
+      # 1-hop: rs11 -> rs1000001
+      "rs11",
+      # 2-hop: rs21 -> rs22 -> rs1000002
+      "rs21", "rs22",
+      # 3-hop: rs31 -> rs32 -> rs33 -> rs1000003
+      "rs31", "rs32", "rs33",
+      # 7-hop: rs71 -> rs72 -> rs73 -> rs74 -> rs75 -> rs76 -> rs77 -> rs1000005
+      "rs71", "rs72", "rs73", "rs74", "rs75", "rs76", "rs77",
+      # 12-hop chain to verify max_hops = 10L cap
+      paste0("rs800", 0:11)
+    ),
+    RSID = c(
+      "rs1000001",
+      "rs22", "rs1000002",
+      "rs32", "rs33", "rs1000003",
+      "rs72", "rs73", "rs74", "rs75", "rs76", "rs77", "rs1000005",
+      paste0("rs800", 1:12)
+    )
+  )
+  arrow::write_parquet(
+    merged_tbl,
+    file.path(syn_dbsnp, "refsnp-merged", "part-0.parquet")
+  )
+
+  df <- dplyr::tibble(
+    rowid = 1:6,
+    RSID = c("rs11", "rs21", "rs31", "rs71", "rs2100001", "rs8000")
+  )
+  fp <- withr::local_tempfile(fileext = ".parquet")
+
+  res <- update_rsid(df, filepath = fp, dbsnp_path = syn_dbsnp)
+  expect_identical(nrow(res), 6L)
+  expect_identical(res$rowid, 1:6)
+  expect_identical(
+    res$RSID,
+    c("rs1000001", "rs1000002", "rs1000003", "rs1000005", "rs2100001", "rs80010")
+  )
+
+  expect_true(file.exists(fp))
+  log_tbl <- arrow::read_parquet(fp)
+  expect_named(log_tbl, c("rowid", "RSID", "old_RSID"))
+  expect_identical(nrow(log_tbl), 5L)
+  expect_identical(log_tbl$rowid, c(1L, 2L, 3L, 4L, 6L))
+  expect_identical(log_tbl$old_RSID, c("rs11", "rs21", "rs31", "rs71", "rs8000"))
+  expect_identical(log_tbl$RSID, c("rs1000001", "rs1000002", "rs1000003", "rs1000005", "rs80010"))
+})
+
+test_that("update_rsid() resolves overlapping chain inputs (A and B where A -> B -> C) and integrates with tidyGWAS()", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  merged_tbl <- dplyr::tibble(
+    old_RSID = c("rs900001", "rs900002"),
+    RSID = c("rs900002", "rs1000001")
+  )
+  arrow::write_parquet(
+    merged_tbl,
+    file.path(syn_dbsnp, "refsnp-merged", "part-0.parquet")
+  )
+
+  df_unit <- dplyr::tibble(
+    rowid = 1:3,
+    RSID = c("rs900001", "rs900002", "rs1000002")
+  )
+  fp <- withr::local_tempfile(fileext = ".parquet")
+  upd <- update_rsid(df_unit, filepath = fp, dbsnp_path = syn_dbsnp)
+  expect_identical(upd$RSID, c("rs1000001", "rs1000001", "rs1000002"))
+  log_tbl <- arrow::read_parquet(fp)
+  expect_named(log_tbl, c("rowid", "RSID", "old_RSID"))
+  expect_identical(log_tbl$rowid, c(1L, 2L))
+  expect_identical(log_tbl$old_RSID, c("rs900001", "rs900002"))
+  expect_identical(log_tbl$RSID, c("rs1000001", "rs1000001"))
+
+  # End-to-end tidyGWAS(): allow_duplications = FALSE deduplicates (keeps lower P)
+  gwas_in <- dplyr::tibble(
+    RSID = c("rs900001", "rs900002", "rs1000002"),
+    EffectAllele = c("G", "G", "C"),
+    OtherAllele = c("A", "A", "T"),
+    B = c(0.05, 0.04, -0.04),
+    SE = c(0.01, 0.01, 0.02),
+    P = c(1e-6, 1e-4, 0.0455),
+    EAF = c(0.25, 0.25, 0.70),
+    N = c(50000L, 50000L, 50000L)
+  )
+
+  out_dedup <- file.path(withr::local_tempdir(), "overlap_dedup")
+  res_dedup <- tidyGWAS(
+    gwas_in,
+    dbsnp_path = syn_dbsnp,
+    build = "37",
+    allow_duplications = FALSE,
+    output_dir = out_dedup
+  )
+  expect_valid_tidygwas_output(res_dedup, out_dir = out_dedup, input_nrow = 3L)
+  expect_identical(nrow(res_dedup), 2L)
+  expect_identical(sort(res_dedup$rowid), c(1L, 3L))
+  expect_setequal(res_dedup$RSID, c("rs1000001", "rs1000002"))
+
+  # End-to-end tidyGWAS(): allow_duplications = TRUE preserves both distinct rowids
+  out_keep <- file.path(withr::local_tempdir(), "overlap_keep")
+  res_keep <- tidyGWAS(
+    gwas_in,
+    dbsnp_path = syn_dbsnp,
+    build = "37",
+    allow_duplications = TRUE,
+    output_dir = out_keep
+  )
+  expect_valid_tidygwas_output(res_keep, out_dir = out_keep, input_nrow = 3L)
+  expect_identical(nrow(res_keep), 3L)
+  expect_identical(sort(res_keep$rowid), c(1L, 2L, 3L))
+  expect_identical(sum(res_keep$RSID == "rs1000001"), 2L)
+})
+
+test_that("update_rsid() filters NA and empty-string targets on hop 1 and hop 2", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  merged_tbl <- dplyr::tibble(
+    old_RSID = c("rs_na1", "rs_emp1", "rs_ws1", "rs_h1_na", "rs_mid_na", "rs_h1_emp", "rs_mid_emp"),
+    RSID = c(NA_character_, "", "   ", "rs_mid_na", NA_character_, "rs_mid_emp", "")
+  )
+  arrow::write_parquet(
+    merged_tbl,
+    file.path(syn_dbsnp, "refsnp-merged", "part-0.parquet")
+  )
+
+  df <- dplyr::tibble(
+    rowid = 1:5,
+    RSID = c("rs_na1", "rs_emp1", "rs_ws1", "rs_h1_na", "rs_h1_emp")
+  )
+  fp <- withr::local_tempfile(fileext = ".parquet")
+  res <- update_rsid(df, filepath = fp, dbsnp_path = syn_dbsnp)
+
+  expect_false(anyNA(res$RSID))
+  expect_true(all(nzchar(res$RSID)))
+  expect_identical(res$RSID, c("rs_na1", "rs_emp1", "rs_ws1", "rs_mid_na", "rs_mid_emp"))
+
+  log_tbl <- arrow::read_parquet(fp)
+  expect_named(log_tbl, c("rowid", "RSID", "old_RSID"))
+  expect_identical(log_tbl$rowid, c(4L, 5L))
+  expect_identical(log_tbl$old_RSID, c("rs_h1_na", "rs_h1_emp"))
+  expect_identical(log_tbl$RSID, c("rs_mid_na", "rs_mid_emp"))
+
+  # Only hop-1 NA/empty matches -> no updated_rsid.parquet written
+  fp_none <- withr::local_tempfile(fileext = ".parquet")
+  res_none <- update_rsid(df[1:3, ], filepath = fp_none, dbsnp_path = syn_dbsnp)
+  expect_identical(res_none$RSID, c("rs_na1", "rs_emp1", "rs_ws1"))
+  expect_false(file.exists(fp_none))
+})
+
+test_that("update_rsid() handles self-loops and cycles safely without oscillation or NA", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  merged_tbl <- dplyr::tibble(
+    old_RSID = c(
+      # Self-loop: rs_self -> rs_self
+      "rs_self",
+      # 2-cycle: rs_c2a -> rs_c2b -> rs_c2a
+      "rs_c2a", "rs_c2b",
+      # Lasso cycle: rs_l0 -> rs_l1 -> rs_l2 -> rs_l1
+      "rs_l0", "rs_l1", "rs_l2",
+      # Normal 2-hop chain alongside cycles
+      "rs_ok1", "rs_ok2"
+    ),
+    RSID = c(
+      "rs_self",
+      "rs_c2b", "rs_c2a",
+      "rs_l1", "rs_l2", "rs_l1",
+      "rs_ok2", "rs1000001"
+    )
+  )
+  arrow::write_parquet(
+    merged_tbl,
+    file.path(syn_dbsnp, "refsnp-merged", "part-0.parquet")
+  )
+
+  df <- dplyr::tibble(
+    rowid = 1:5,
+    RSID = c("rs_self", "rs_c2a", "rs_l0", "rs_l1", "rs_ok1")
+  )
+  fp10 <- withr::local_tempfile(fileext = ".parquet")
+  fp9 <- withr::local_tempfile(fileext = ".parquet")
+
+  res10 <- update_rsid(df, filepath = fp10, dbsnp_path = syn_dbsnp, max_hops = 10L)
+  res9 <- update_rsid(df, filepath = fp9, dbsnp_path = syn_dbsnp, max_hops = 9L)
+
+  expect_false(anyNA(res10$RSID))
+  expect_true(all(nzchar(res10$RSID)))
+  # Self-loop and direct cycles return to orig_rs (unchanged); no parity oscillation
+  expect_identical(res10$RSID[1L], "rs_self")
+  expect_identical(res10$RSID[2L], "rs_c2a")
+  expect_identical(res10$RSID[4L], "rs_l1")
+  expect_identical(res10$RSID[5L], "rs1000001")
+  expect_identical(res10$RSID, res9$RSID)
+
+  log_tbl <- arrow::read_parquet(fp10)
+  expect_named(log_tbl, c("rowid", "RSID", "old_RSID"))
+  expect_false(any(c(1L, 2L, 4L) %in% log_tbl$rowid))
+  expect_true(5L %in% log_tbl$rowid)
+  expect_identical(log_tbl$RSID[log_tbl$rowid == 5L], "rs1000001")
+})
+
+test_that("update_rsid() handles duplicate ref keys, uppercase targets, data.table, 0-row, and 0-match inputs", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  merged_tbl <- dplyr::tibble(
+    old_RSID = c(
+      # Duplicate old_RSID: deterministic match() first valid
+      "rs_dup", "rs_dup",
+      # Duplicate where first target is NA and second is valid
+      "rs_dup_na", "rs_dup_na",
+      # Uppercase & whitespace target across 2 hops -> rs1000001
+      "rs_up1", "rs_up2"
+    ),
+    RSID = c(
+      "rs1000002", "rs1000003",
+      NA_character_, "rs1000005",
+      "  RS_UP2 ", "RS1000001"
+    )
+  )
+  arrow::write_parquet(
+    merged_tbl,
+    file.path(syn_dbsnp, "refsnp-merged", "part-0.parquet")
+  )
+
+  # Duplicate ref keys + uppercase multi-hop target on data.table input
+  dt_in <- data.table::data.table(
+    rowid = 1:4,
+    RSID = c("rs_dup", "rs_dup_na", "RS_UP1", "rs2100001")
+  )
+  fp_dt <- withr::local_tempfile(fileext = ".parquet")
+  res_dt <- update_rsid(dt_in, filepath = fp_dt, dbsnp_path = syn_dbsnp)
+  expect_s3_class(res_dt, "data.table")
+  expect_identical(nrow(res_dt), 4L)
+  expect_identical(res_dt$rowid, 1:4)
+  expect_identical(res_dt$RSID, c("rs1000002", "rs1000005", "rs1000001", "rs2100001"))
+
+  log_dt <- arrow::read_parquet(fp_dt)
+  expect_named(log_dt, c("rowid", "RSID", "old_RSID"))
+  expect_identical(log_dt$rowid, 1:3)
+  expect_identical(log_dt$old_RSID, c("rs_dup", "rs_dup_na", "rs_up1"))
+  expect_identical(log_dt$RSID, c("rs1000002", "rs1000005", "rs1000001"))
+
+  # 0-row input returns 0-row tibble without writing parquet
+  fp_empty <- withr::local_tempfile(fileext = ".parquet")
+  empty_df <- dplyr::tibble(rowid = integer(), RSID = character())
+  res_empty <- update_rsid(empty_df, filepath = fp_empty, dbsnp_path = syn_dbsnp)
+  expect_identical(nrow(res_empty), 0L)
+  expect_false(file.exists(fp_empty))
+
+  # 0-match input (including NA and non-rs CHR:POS entries) leaves RSID intact and writes no parquet
+  fp_nomatch <- withr::local_tempfile(fileext = ".parquet")
+  nomatch_df <- dplyr::tibble(rowid = 1:3, RSID = c("rs2100001", "X:990000", NA_character_))
+  res_nomatch <- update_rsid(nomatch_df, filepath = fp_nomatch, dbsnp_path = syn_dbsnp)
+  expect_identical(res_nomatch$RSID, c("rs2100001", "X:990000", NA_character_))
+  expect_false(file.exists(fp_nomatch))
+})
