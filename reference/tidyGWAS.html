@@ -103,7 +103,8 @@ while other formats use A1 as non-effect allele.</p>
 <span>  convert_p <span class="op">=</span> <span class="fl">2.225074e-308</span>,</span>
 <span>  repair_cols <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  keep_columns <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  logfile <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  logfile <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  save_raw <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -214,6 +215,12 @@ standard format be retained in the cleaned output?</p></dd>
 
 <dt id="arg-logfile">logfile<a class="anchor" aria-label="anchor" href="#arg-logfile"></a></dt>
 <dd><p>Should messages be redirected to a logfile?</p></dd>
+
+
+<dt id="arg-save-raw">save_raw<a class="anchor" aria-label="anchor" href="#arg-save-raw"></a></dt>
+<dd><p>Should the raw parsed input be written to <code>raw/&lt;filename&gt;.parquet</code>?
+Defaults to <code>TRUE</code>. Set to <code>FALSE</code> to skip writing the raw parquet backup on
+large files; removal accounting still runs using in-memory row IDs.</p></dd>
 
 </dl></div>
     <div class="section level2">

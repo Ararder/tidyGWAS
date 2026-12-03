@@ -196,9 +196,9 @@ provided with tidyGWAS</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">──</span> <span style="font-weight: bold;">Running </span><span style="color: #0000BB; font-weight: bold;">tidyGWAS 1.0.0</span> <span style="color: #00BBBB;">──────────────────────────────────────────────────────</span></span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Starting at 2026-11-30 16:19:20.776534</span></span>
+<span><span class="co">#&gt; Starting at 2026-12-03 16:16:49.137643</span></span>
 <span><span class="co">#&gt; with 100000 rows in input data.frame</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Saving output in folder: <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b347b73e792</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Saving output in folder: <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e344d4006f</span></span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
@@ -292,12 +292,12 @@ provided with tidyGWAS</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Inferring build by matching 10000 rows to GRCh37 and GRCh38</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; 99 snps matched GRCh38, 9998 for GRCh37, inferring build to be 37</span></span>
+<span><span class="co">#&gt; 87 snps matched GRCh38, 10000 for GRCh37, inferring build to be 37</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> Removed 21 rows with no dbSNP entry or with incompat alleles</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b347b73e792/pipeline_info/removed_nodbsnp.parquet</span></span></span>
+<span><span class="co">#&gt; <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e344d4006f/pipeline_info/removed_nodbsnp.parquet</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Looking for duplications with columns: CHR, POS_38, EffectAllele, and OtherAllele</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Found no duplications</span></span>
@@ -328,22 +328,22 @@ provided with tidyGWAS</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> A total of 21 rows were removed</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Total running time: 3.3s</span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Total running time: 3.8s</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Saving metadata from analysis to <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b347b73e792/metadata.yaml</span></span></span>
+<span><span class="co">#&gt; Saving metadata from analysis to <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e344d4006f/metadata.yaml</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 99,979 × 21</span></span></span>
-<span><span class="co">#&gt;    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 6     27<span style="text-decoration: underline;">553</span>317 27<span style="text-decoration: underline;">521</span>096 rs358… C            T           0.212 0.016<span style="text-decoration: underline;">2</span> 4.83<span style="color: #949494;">e</span><span style="color: #BB0000;">-39</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 6     28<span style="text-decoration: underline;">112</span>999 28<span style="text-decoration: underline;">080</span>777 rs681… T            C           0.207 0.016  4.67<span style="color: #949494;">e</span><span style="color: #BB0000;">-38</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 6     27<span style="text-decoration: underline;">512</span>747 27<span style="text-decoration: underline;">480</span>526 rs345… C            T           0.206 0.016  7.92<span style="color: #949494;">e</span><span style="color: #BB0000;">-38</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 6     27<span style="text-decoration: underline;">867</span>494 27<span style="text-decoration: underline;">835</span>272 rs200… T            C           0.171 0.014<span style="text-decoration: underline;">4</span> 1.45<span style="color: #949494;">e</span><span style="color: #BB0000;">-32</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 6     26<span style="text-decoration: underline;">328</span>125 26<span style="text-decoration: underline;">328</span>353 rs341… T            C           0.191 0.016<span style="text-decoration: underline;">8</span> 8.94<span style="color: #949494;">e</span><span style="color: #BB0000;">-30</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 6     30<span style="text-decoration: underline;">863</span>418 30<span style="text-decoration: underline;">831</span>195 rs313… G            A           0.157 0.014<span style="text-decoration: underline;">4</span> 9.77<span style="color: #949494;">e</span><span style="color: #BB0000;">-28</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 6     28<span style="text-decoration: underline;">357</span>531 28<span style="text-decoration: underline;">325</span>308 rs692… C            T           0.116 0.010<span style="text-decoration: underline;">8</span> 4.33<span style="color: #949494;">e</span><span style="color: #BB0000;">-27</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 6     26<span style="text-decoration: underline;">387</span>318 26<span style="text-decoration: underline;">387</span>546 rs935… C            T           0.151 0.014<span style="text-decoration: underline;">1</span> 9.52<span style="color: #949494;">e</span><span style="color: #BB0000;">-27</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 6     31<span style="text-decoration: underline;">161</span>533 31<span style="text-decoration: underline;">129</span>310 rs775… C            T           0.143 0.013<span style="text-decoration: underline;">7</span> 1.54<span style="color: #949494;">e</span><span style="color: #BB0000;">-25</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 6     30<span style="text-decoration: underline;">373</span>050 30<span style="text-decoration: underline;">340</span>827 rs313… A            G           0.154 0.014<span style="text-decoration: underline;">8</span> 2.58<span style="color: #949494;">e</span><span style="color: #BB0000;">-25</span></span></span>
+<span><span class="co">#&gt;    CHR      POS_38 POS_37 RSID  EffectAllele OtherAllele        B     SE       P</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>          <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 6      31<span style="text-decoration: underline;">852</span>036 3.18<span style="color: #949494;">e</span>7 rs18… C            G           -<span style="color: #BB0000;">0.005</span><span style="color: #BB0000; text-decoration: underline;">70</span> 0.029<span style="text-decoration: underline;">2</span> 0.844  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 16     13<span style="text-decoration: underline;">897</span>481 1.40<span style="color: #949494;">e</span>7 rs80… T            C           -<span style="color: #BB0000;">0.017</span><span style="color: #BB0000; text-decoration: underline;">7</span>  0.009<span style="text-decoration: underline;">2</span> 0.053<span style="text-decoration: underline;">2</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 9      82<span style="text-decoration: underline;">402</span>015 8.50<span style="color: #949494;">e</span>7 rs11… A            T           -<span style="color: #BB0000;">0.002</span><span style="color: #BB0000; text-decoration: underline;">30</span> 0.018<span style="text-decoration: underline;">5</span> 0.900  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 19     15<span style="text-decoration: underline;">632</span>593 1.57<span style="color: #949494;">e</span>7 rs48… C            G            0.002<span style="text-decoration: underline;">40</span> 0.009<span style="text-decoration: underline;">9</span> 0.807  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 18      5<span style="text-decoration: underline;">948</span>314 5.95<span style="color: #949494;">e</span>6 rs94… T            C            0.001<span style="text-decoration: underline;">70</span> 0.009<span style="text-decoration: underline;">2</span> 0.858  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 13     46<span style="text-decoration: underline;">650</span>637 4.72<span style="color: #949494;">e</span>7 rs837 G            A            0.027<span style="text-decoration: underline;">2</span>  0.008<span style="text-decoration: underline;">6</span> 0.001<span style="text-decoration: underline;">59</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 10     23<span style="text-decoration: underline;">493</span>081 2.38<span style="color: #949494;">e</span>7 rs79… A            T           -<span style="color: #BB0000;">0.022</span><span style="color: #BB0000; text-decoration: underline;">6</span>  0.009<span style="text-decoration: underline;">1</span> 0.013<span style="text-decoration: underline;">3</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 12     13<span style="text-decoration: underline;">908</span>933 1.41<span style="color: #949494;">e</span>7 rs99… A            T            0.007<span style="text-decoration: underline;">80</span> 0.009  0.384  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 7      57<span style="text-decoration: underline;">326</span>094 5.74<span style="color: #949494;">e</span>7 rs48… A            G           -<span style="color: #BB0000;">0.008</span><span style="color: #BB0000; text-decoration: underline;">00</span> 0.009<span style="text-decoration: underline;">7</span> 0.413  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 2     221<span style="text-decoration: underline;">921</span>561 2.23<span style="color: #949494;">e</span>8 rs82… T            G            0.002<span style="text-decoration: underline;">10</span> 0.012  0.860  </span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 99,969 more rows</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 12 more variables: EAF &lt;dbl&gt;, N &lt;int&gt;, CaseN &lt;int&gt;, ControlN &lt;int&gt;,</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;">#   EffectiveN &lt;int&gt;, Z &lt;dbl&gt;, INFO &lt;dbl&gt;, indel &lt;lgl&gt;, rowid &lt;int&gt;,</span></span></span>
@@ -379,15 +379,17 @@ the example below</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">──</span> <span style="font-weight: bold;">Running </span><span style="color: #0000BB; font-weight: bold;">tidyGWAS 1.0.0</span> <span style="color: #00BBBB;">──────────────────────────────────────────────────────</span></span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Starting at 2026-11-30 16:19:24.249124</span></span>
+<span><span class="co">#&gt; Starting at 2026-12-03 16:16:53.260427</span></span>
 <span><span class="co">#&gt; with 100000 rows in input data.frame</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Saving output in folder: <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b34107d8fdf</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Saving output in folder: <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e341de5c116</span></span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; ── The detected format is <span style="color: #0000BB;">"tidyGWAS"</span> </span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Was able to map 7 out of 12 to the <span style="color: #0000BB;">"tidyGWAS"</span> format</span></span>
+<span><span class="co">#&gt; Was able to map 8 out of 12 to the <span style="color: #0000BB;">"tidyGWAS"</span> format</span></span>
+<span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> RSID -&gt; RsID</span></span>
+<span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> B -&gt; B</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> SE -&gt; SE</span></span>
@@ -402,11 +404,9 @@ the example below</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> INFO -&gt; INFO</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> Failed to map: <span style="color: #0000BB;">"CHROM_X"</span>, <span style="color: #0000BB;">"BP_NEW"</span>, <span style="color: #0000BB;">"RsID"</span>, <span style="color: #0000BB;">"A1"</span>, and <span style="color: #0000BB;">"A2"</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> Failed to map: <span style="color: #0000BB;">"CHROM_X"</span>, <span style="color: #0000BB;">"BP_NEW"</span>, <span style="color: #0000BB;">"A1"</span>, and <span style="color: #0000BB;">"A2"</span></span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Attempting to map: <span style="color: #0000BB;">"CHROM_X"</span>, <span style="color: #0000BB;">"BP_NEW"</span>, <span style="color: #0000BB;">"RsID"</span>, <span style="color: #0000BB;">"A1"</span>, and <span style="color: #0000BB;">"A2"</span> to a dictionary of column names</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> RSID -&gt; RsID</span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Attempting to map: <span style="color: #0000BB;">"CHROM_X"</span>, <span style="color: #0000BB;">"BP_NEW"</span>, <span style="color: #0000BB;">"A1"</span>, and <span style="color: #0000BB;">"A2"</span> to a dictionary of column names</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> EffectAllele -&gt; A1</span></span>
 <span><span class="co">#&gt; </span></span>
@@ -465,7 +465,7 @@ the example below</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> 175 rows with updated RSID</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; • <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b34107d8fdf/pipeline_info/updated_rsid.parquet</span></span></span>
+<span><span class="co">#&gt; • <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e341de5c116/pipeline_info/updated_rsid.parquet</span></span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Found 307 rows with invalid RSID format: </span></span>
 <span><span class="co">#&gt; </span></span>
@@ -486,8 +486,6 @@ the example below</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; ── <span style="font-style: italic;">All rows passed validation</span> </span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping</span></span>
-<span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; ── 4b) Validating columns with CHR:POS in RSID column </span></span>
@@ -504,9 +502,11 @@ the example below</p>
 <span><span class="co">#&gt; 3 snps matched GRCh38, 305 for GRCh37, inferring build to be 37</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping</span></span>
 <span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping</span></span>
+<span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> Removed 23 rows with no dbSNP entry or with incompat alleles</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b34107d8fdf/pipeline_info/removed_nodbsnp.parquet</span></span></span>
+<span><span class="co">#&gt; <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e341de5c116/pipeline_info/removed_nodbsnp.parquet</span></span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; ── 6) Scanning for rows with duplications </span></span>
@@ -543,20 +543,20 @@ the example below</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Total running time: 4s</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Saving metadata from analysis to <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b34107d8fdf/metadata.yaml</span></span></span>
+<span><span class="co">#&gt; Saving metadata from analysis to <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e341de5c116/metadata.yaml</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 99,977 × 21</span></span></span>
-<span><span class="co">#&gt;    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 6     27<span style="text-decoration: underline;">553</span>317 27<span style="text-decoration: underline;">521</span>096 rs358… C            T           0.212 0.016<span style="text-decoration: underline;">2</span> 4.83<span style="color: #949494;">e</span><span style="color: #BB0000;">-39</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 6     28<span style="text-decoration: underline;">112</span>999 28<span style="text-decoration: underline;">080</span>777 rs681… T            C           0.207 0.016  4.67<span style="color: #949494;">e</span><span style="color: #BB0000;">-38</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 6     27<span style="text-decoration: underline;">512</span>747 27<span style="text-decoration: underline;">480</span>526 rs345… C            T           0.206 0.016  7.92<span style="color: #949494;">e</span><span style="color: #BB0000;">-38</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 6     27<span style="text-decoration: underline;">867</span>494 27<span style="text-decoration: underline;">835</span>272 rs200… T            C           0.171 0.014<span style="text-decoration: underline;">4</span> 1.45<span style="color: #949494;">e</span><span style="color: #BB0000;">-32</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 6     26<span style="text-decoration: underline;">328</span>125 26<span style="text-decoration: underline;">328</span>353 rs341… T            C           0.191 0.016<span style="text-decoration: underline;">8</span> 8.94<span style="color: #949494;">e</span><span style="color: #BB0000;">-30</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 6     30<span style="text-decoration: underline;">863</span>418 30<span style="text-decoration: underline;">831</span>195 rs313… G            A           0.157 0.014<span style="text-decoration: underline;">4</span> 9.77<span style="color: #949494;">e</span><span style="color: #BB0000;">-28</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 6     28<span style="text-decoration: underline;">357</span>531 28<span style="text-decoration: underline;">325</span>308 rs692… C            T           0.116 0.010<span style="text-decoration: underline;">8</span> 4.33<span style="color: #949494;">e</span><span style="color: #BB0000;">-27</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 6     26<span style="text-decoration: underline;">387</span>318 26<span style="text-decoration: underline;">387</span>546 rs935… C            T           0.151 0.014<span style="text-decoration: underline;">1</span> 9.52<span style="color: #949494;">e</span><span style="color: #BB0000;">-27</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 6     31<span style="text-decoration: underline;">161</span>533 31<span style="text-decoration: underline;">129</span>310 rs775… C            T           0.143 0.013<span style="text-decoration: underline;">7</span> 1.54<span style="color: #949494;">e</span><span style="color: #BB0000;">-25</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 6     30<span style="text-decoration: underline;">373</span>050 30<span style="text-decoration: underline;">340</span>827 rs313… A            G           0.154 0.014<span style="text-decoration: underline;">8</span> 2.58<span style="color: #949494;">e</span><span style="color: #BB0000;">-25</span></span></span>
+<span><span class="co">#&gt;    CHR      POS_38 POS_37 RSID  EffectAllele OtherAllele        B     SE       P</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>          <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 6      31<span style="text-decoration: underline;">852</span>036 3.18<span style="color: #949494;">e</span>7 rs18… C            G           -<span style="color: #BB0000;">0.005</span><span style="color: #BB0000; text-decoration: underline;">70</span> 0.029<span style="text-decoration: underline;">2</span> 0.844  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 16     13<span style="text-decoration: underline;">897</span>481 1.40<span style="color: #949494;">e</span>7 rs80… T            C           -<span style="color: #BB0000;">0.017</span><span style="color: #BB0000; text-decoration: underline;">7</span>  0.009<span style="text-decoration: underline;">2</span> 0.053<span style="text-decoration: underline;">2</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 9      82<span style="text-decoration: underline;">402</span>015 8.50<span style="color: #949494;">e</span>7 rs11… A            T           -<span style="color: #BB0000;">0.002</span><span style="color: #BB0000; text-decoration: underline;">30</span> 0.018<span style="text-decoration: underline;">5</span> 0.900  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 19     15<span style="text-decoration: underline;">632</span>593 1.57<span style="color: #949494;">e</span>7 rs48… C            G            0.002<span style="text-decoration: underline;">40</span> 0.009<span style="text-decoration: underline;">9</span> 0.807  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 18      5<span style="text-decoration: underline;">948</span>314 5.95<span style="color: #949494;">e</span>6 rs94… T            C            0.001<span style="text-decoration: underline;">70</span> 0.009<span style="text-decoration: underline;">2</span> 0.858  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 13     46<span style="text-decoration: underline;">650</span>637 4.72<span style="color: #949494;">e</span>7 rs837 G            A            0.027<span style="text-decoration: underline;">2</span>  0.008<span style="text-decoration: underline;">6</span> 0.001<span style="text-decoration: underline;">59</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 10     23<span style="text-decoration: underline;">493</span>081 2.38<span style="color: #949494;">e</span>7 rs79… A            T           -<span style="color: #BB0000;">0.022</span><span style="color: #BB0000; text-decoration: underline;">6</span>  0.009<span style="text-decoration: underline;">1</span> 0.013<span style="text-decoration: underline;">3</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 12     13<span style="text-decoration: underline;">908</span>933 1.41<span style="color: #949494;">e</span>7 rs99… A            T            0.007<span style="text-decoration: underline;">80</span> 0.009  0.384  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 7      57<span style="text-decoration: underline;">326</span>094 5.74<span style="color: #949494;">e</span>7 rs48… A            G           -<span style="color: #BB0000;">0.008</span><span style="color: #BB0000; text-decoration: underline;">00</span> 0.009<span style="text-decoration: underline;">7</span> 0.413  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 2     221<span style="text-decoration: underline;">921</span>561 2.23<span style="color: #949494;">e</span>8 rs82… T            G            0.002<span style="text-decoration: underline;">10</span> 0.012  0.860  </span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 99,967 more rows</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 12 more variables: EAF &lt;dbl&gt;, N &lt;int&gt;, CaseN &lt;int&gt;, ControlN &lt;int&gt;,</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;">#   EffectiveN &lt;int&gt;, Z &lt;dbl&gt;, INFO &lt;dbl&gt;, indel &lt;lgl&gt;, rowid &lt;int&gt;,</span></span></span>
@@ -584,9 +584,9 @@ an automatic attempt at parsing the remaining column names.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">──</span> <span style="font-weight: bold;">Running </span><span style="color: #0000BB; font-weight: bold;">tidyGWAS 1.0.0</span> <span style="color: #00BBBB;">──────────────────────────────────────────────────────</span></span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Starting at 2026-11-30 16:19:28.410175</span></span>
+<span><span class="co">#&gt; Starting at 2026-12-03 16:16:57.429452</span></span>
 <span><span class="co">#&gt; with 100000 rows in input data.frame</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Saving output in folder: <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b34dc7fd51</span></span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Saving output in folder: <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e34393ad7b1</span></span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
@@ -684,12 +684,12 @@ an automatic attempt at parsing the remaining column names.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Inferring build by matching 10000 rows to GRCh37 and GRCh38</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; 80 snps matched GRCh38, 9997 for GRCh37, inferring build to be 37</span></span>
+<span><span class="co">#&gt; 79 snps matched GRCh38, 9998 for GRCh37, inferring build to be 37</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> 0 rows had EffectAllele and OtherAllele not matching dbSNP REF/ALT alleles, but matched after strand-flipping</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> Removed 21 rows with no dbSNP entry or with incompat alleles</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b34dc7fd51/pipeline_info/removed_nodbsnp.parquet</span></span></span>
+<span><span class="co">#&gt; <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e34393ad7b1/pipeline_info/removed_nodbsnp.parquet</span></span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Looking for duplications with columns: CHR, POS_38, EffectAllele, and OtherAllele</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Found no duplications</span></span>
@@ -720,22 +720,22 @@ an automatic attempt at parsing the remaining column names.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> A total of 21 rows were removed</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Total running time: 2.6s</span></span>
+<span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> Total running time: 3.2s</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Saving metadata from analysis to <span style="color: #0000BB;">/tmp/Rtmpt64TJV/file1b34dc7fd51/metadata.yaml</span></span></span>
+<span><span class="co">#&gt; Saving metadata from analysis to <span style="color: #0000BB;">/tmp/Rtmpc9ZVre/file1e34393ad7b1/metadata.yaml</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 99,979 × 21</span></span></span>
-<span><span class="co">#&gt;    CHR     POS_38   POS_37 RSID   EffectAllele OtherAllele     B     SE        P</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 6     27<span style="text-decoration: underline;">553</span>317 27<span style="text-decoration: underline;">521</span>096 rs358… C            T           0.212 0.016<span style="text-decoration: underline;">2</span> 4.83<span style="color: #949494;">e</span><span style="color: #BB0000;">-39</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 6     28<span style="text-decoration: underline;">112</span>999 28<span style="text-decoration: underline;">080</span>777 rs681… T            C           0.207 0.016  4.67<span style="color: #949494;">e</span><span style="color: #BB0000;">-38</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 6     27<span style="text-decoration: underline;">512</span>747 27<span style="text-decoration: underline;">480</span>526 rs345… C            T           0.206 0.016  7.92<span style="color: #949494;">e</span><span style="color: #BB0000;">-38</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 6     27<span style="text-decoration: underline;">867</span>494 27<span style="text-decoration: underline;">835</span>272 rs200… T            C           0.171 0.014<span style="text-decoration: underline;">4</span> 1.45<span style="color: #949494;">e</span><span style="color: #BB0000;">-32</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 6     26<span style="text-decoration: underline;">328</span>125 26<span style="text-decoration: underline;">328</span>353 rs341… T            C           0.191 0.016<span style="text-decoration: underline;">8</span> 8.94<span style="color: #949494;">e</span><span style="color: #BB0000;">-30</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 6     30<span style="text-decoration: underline;">863</span>418 30<span style="text-decoration: underline;">831</span>195 rs313… G            A           0.157 0.014<span style="text-decoration: underline;">4</span> 9.77<span style="color: #949494;">e</span><span style="color: #BB0000;">-28</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 6     28<span style="text-decoration: underline;">357</span>531 28<span style="text-decoration: underline;">325</span>308 rs692… C            T           0.116 0.010<span style="text-decoration: underline;">8</span> 4.33<span style="color: #949494;">e</span><span style="color: #BB0000;">-27</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 6     26<span style="text-decoration: underline;">387</span>318 26<span style="text-decoration: underline;">387</span>546 rs935… C            T           0.151 0.014<span style="text-decoration: underline;">1</span> 9.52<span style="color: #949494;">e</span><span style="color: #BB0000;">-27</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 6     31<span style="text-decoration: underline;">161</span>533 31<span style="text-decoration: underline;">129</span>310 rs775… C            T           0.143 0.013<span style="text-decoration: underline;">7</span> 1.54<span style="color: #949494;">e</span><span style="color: #BB0000;">-25</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 6     30<span style="text-decoration: underline;">373</span>050 30<span style="text-decoration: underline;">340</span>827 rs313… A            G           0.154 0.014<span style="text-decoration: underline;">8</span> 2.58<span style="color: #949494;">e</span><span style="color: #BB0000;">-25</span></span></span>
+<span><span class="co">#&gt;    CHR      POS_38 POS_37 RSID  EffectAllele OtherAllele        B     SE       P</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>          <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 6      31<span style="text-decoration: underline;">852</span>036 3.18<span style="color: #949494;">e</span>7 rs18… C            G           -<span style="color: #BB0000;">0.005</span><span style="color: #BB0000; text-decoration: underline;">70</span> 0.029<span style="text-decoration: underline;">2</span> 0.844  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 16     13<span style="text-decoration: underline;">897</span>481 1.40<span style="color: #949494;">e</span>7 rs80… T            C           -<span style="color: #BB0000;">0.017</span><span style="color: #BB0000; text-decoration: underline;">7</span>  0.009<span style="text-decoration: underline;">2</span> 0.053<span style="text-decoration: underline;">2</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 9      82<span style="text-decoration: underline;">402</span>015 8.50<span style="color: #949494;">e</span>7 rs11… A            T           -<span style="color: #BB0000;">0.002</span><span style="color: #BB0000; text-decoration: underline;">30</span> 0.018<span style="text-decoration: underline;">5</span> 0.900  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 19     15<span style="text-decoration: underline;">632</span>593 1.57<span style="color: #949494;">e</span>7 rs48… C            G            0.002<span style="text-decoration: underline;">40</span> 0.009<span style="text-decoration: underline;">9</span> 0.807  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 18      5<span style="text-decoration: underline;">948</span>314 5.95<span style="color: #949494;">e</span>6 rs94… T            C            0.001<span style="text-decoration: underline;">70</span> 0.009<span style="text-decoration: underline;">2</span> 0.858  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 13     46<span style="text-decoration: underline;">650</span>637 4.72<span style="color: #949494;">e</span>7 rs837 G            A            0.027<span style="text-decoration: underline;">2</span>  0.008<span style="text-decoration: underline;">6</span> 0.001<span style="text-decoration: underline;">59</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 10     23<span style="text-decoration: underline;">493</span>081 2.38<span style="color: #949494;">e</span>7 rs79… A            T           -<span style="color: #BB0000;">0.022</span><span style="color: #BB0000; text-decoration: underline;">6</span>  0.009<span style="text-decoration: underline;">1</span> 0.013<span style="text-decoration: underline;">3</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 12     13<span style="text-decoration: underline;">908</span>933 1.41<span style="color: #949494;">e</span>7 rs99… A            T            0.007<span style="text-decoration: underline;">80</span> 0.009  0.384  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 7      57<span style="text-decoration: underline;">326</span>094 5.74<span style="color: #949494;">e</span>7 rs48… A            G           -<span style="color: #BB0000;">0.008</span><span style="color: #BB0000; text-decoration: underline;">00</span> 0.009<span style="text-decoration: underline;">7</span> 0.413  </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 2     221<span style="text-decoration: underline;">921</span>561 2.23<span style="color: #949494;">e</span>8 rs82… T            G            0.002<span style="text-decoration: underline;">10</span> 0.012  0.860  </span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 99,969 more rows</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 12 more variables: EAF &lt;dbl&gt;, N &lt;int&gt;, CaseN &lt;int&gt;, ControlN &lt;int&gt;,</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;">#   EffectiveN &lt;int&gt;, Z &lt;dbl&gt;, INFO &lt;dbl&gt;, indel &lt;lgl&gt;, rowid &lt;int&gt;,</span></span></span>
@@ -746,57 +746,57 @@ an automatic attempt at parsing the remaining column names.</p>
 <p>tidyGWAS returns all its output in a directory.</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">fs</span><span class="fu">::</span><span class="fu"><a href="https://fs.r-lib.org/reference/dir_tree.html" class="external-link">dir_tree</a></span><span class="op">(</span><span class="va">out</span><span class="op">)</span></span>
-<span><span class="co">#&gt; /tmp/Rtmpt64TJV/file1b34dc7fd51</span></span>
+<span><span class="co">#&gt; <span style="color: #0000BB; font-weight: bold;">/tmp/Rtmpc9ZVre/file1e34393ad7b1</span></span></span>
 <span><span class="co">#&gt; ├── metadata.yaml</span></span>
-<span><span class="co">#&gt; ├── pipeline_info</span></span>
+<span><span class="co">#&gt; ├── <span style="color: #0000BB; font-weight: bold;">pipeline_info</span></span></span>
 <span><span class="co">#&gt; │   ├── removed_nodbsnp.parquet</span></span>
 <span><span class="co">#&gt; │   └── removed_validate_chr_pos_path.parquet.parquet</span></span>
-<span><span class="co">#&gt; ├── raw</span></span>
+<span><span class="co">#&gt; ├── <span style="color: #0000BB; font-weight: bold;">raw</span></span></span>
 <span><span class="co">#&gt; │   └── raw.parquet</span></span>
-<span><span class="co">#&gt; └── tidyGWAS_hivestyle</span></span>
-<span><span class="co">#&gt;     ├── CHR=1</span></span>
+<span><span class="co">#&gt; └── <span style="color: #0000BB; font-weight: bold;">tidyGWAS_hivestyle</span></span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=1</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=10</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=10</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=11</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=11</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=12</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=12</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=13</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=13</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=14</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=14</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=15</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=15</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=16</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=16</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=17</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=17</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=18</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=18</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=19</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=19</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=2</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=2</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=20</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=20</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=21</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=21</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=22</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=22</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=3</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=3</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=4</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=4</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=5</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=5</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=6</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=6</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=7</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=7</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     ├── CHR=8</span></span>
+<span><span class="co">#&gt;     ├── <span style="color: #0000BB; font-weight: bold;">CHR=8</span></span></span>
 <span><span class="co">#&gt;     │   └── part-0.parquet</span></span>
-<span><span class="co">#&gt;     └── CHR=9</span></span>
+<span><span class="co">#&gt;     └── <span style="color: #0000BB; font-weight: bold;">CHR=9</span></span></span>
 <span><span class="co">#&gt;         └── part-0.parquet</span></span></code></pre></div>
 <p>That’s a lot of files!</p>
 <ol style="list-style-type: decimal">

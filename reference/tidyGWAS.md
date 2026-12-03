@@ -45,7 +45,8 @@ tidyGWAS(
   convert_p = 2.225074e-308,
   repair_cols = TRUE,
   keep_columns = FALSE,
-  logfile = FALSE
+  logfile = FALSE,
+  save_raw = TRUE
 )
 ```
 
@@ -177,6 +178,13 @@ tidyGWAS(
 - logfile:
 
   Should messages be redirected to a logfile?
+
+- save_raw:
+
+  Should the raw parsed input be written to `raw/<filename>.parquet`?
+  Defaults to `TRUE`. Set to `FALSE` to skip writing the raw parquet
+  backup on large files; removal accounting still runs using in-memory
+  row IDs.
 
 ## Value
 
