@@ -34,6 +34,13 @@ repair_stats <- function(tbl, dbsnp_path, impute_freq = c("None", "EUR", "AMR", 
       cli::cli_alert_info("Imputing allele frequency using custom frequency file")
       tbl$EAF <- match_eaf_ref(tbl, dbsnp_path = dbsnp_path, impute_freq_file = impute_freq_file)
     }
+    mono <- !is.na(tbl$EAF) & (tbl$EAF <= 0 | tbl$EAF >= 1)
+    if (any(mono)) {
+      tbl$EAF[mono] <- NA_real_
+      cli::cli_alert_info(
+        "Set {sum(mono)} monomorphic imputed allele frequenc{?y/ies} (EAF <= 0 or >= 1) to NA"
+      )
+    }
     n_matched <- sum(!is.na(tbl$EAF))
     cli::cli_alert_success("Was able to add allele frequency for {n_matched} / {nrow(tbl)} SNPs")
   }
@@ -74,7 +81,14 @@ repair_stats <- function(tbl, dbsnp_path, impute_freq = c("None", "EUR", "AMR", 
   }
   if("Z" %in% colnames(tbl) & !"P" %in% colnames(tbl)){
     cli::cli_alert("Imputing P based on Z")
-    tbl <- dplyr::mutate(tbl,P = stats::pnorm(-abs(tbl$Z)) *2)
+    p_imp <- stats::pnorm(-abs(tbl$Z)) * 2
+    underflow <- is.finite(tbl$Z) & !is.na(p_imp) & p_imp == 0
+    if (any(underflow)) {
+      cli::cli_warn(
+        "{sum(underflow)} variant{?s} had large |Z| scores whose imputed P-value underflowed to 0."
+      )
+    }
+    tbl <- dplyr::mutate(tbl, P = p_imp)
 
   }
 
@@ -149,6 +163,7 @@ match_eaf_ref <- function(tbl, dbsnp_path, pop = NULL, impute_freq_file = NULL) 
   }
 
   if (is.null(impute_freq_file)) {
+    check_columns(c("CHR", "POS_38", "EffectAllele", "OtherAllele"), tbl)
     valid_in <- !is.na(tbl$CHR) & !is.na(tbl$POS_38) &
       !is.na(tbl$EffectAllele) & !is.na(tbl$OtherAllele)
     if (!any(valid_in)) {
@@ -157,14 +172,10 @@ match_eaf_ref <- function(tbl, dbsnp_path, pop = NULL, impute_freq_file = NULL) 
 
     dset <- arrow::open_dataset(file.path(dbsnp_path, "EAF_REF_1KG"))
     pos_type <- dset$schema$GetFieldByName("POS")$type
-    pos_vals <- if (pos_type == arrow::int32()) {
-      as.integer(tbl$POS_38[valid_in])
-    } else {
-      as.double(tbl$POS_38[valid_in])
-    }
+    pos_arr <- arrow::Array$create(as.integer(tbl$POS_38[valid_in]))$cast(pos_type)
     keys <- arrow::arrow_table(
       CHR = as.character(tbl$CHR[valid_in]),
-      POS = pos_vals
+      POS = pos_arr
     )
 
     ref_df <- dset |>
@@ -181,6 +192,7 @@ match_eaf_ref <- function(tbl, dbsnp_path, pop = NULL, impute_freq_file = NULL) 
     ref_dt[["POS"]] <- NULL
     key_cols <- c("CHR", "POS_38", "EffectAllele", "OtherAllele")
   } else {
+    check_columns(c("RSID", "EffectAllele", "OtherAllele"), tbl)
     valid_in <- !is.na(tbl$RSID) & !is.na(tbl$EffectAllele) & !is.na(tbl$OtherAllele)
     if (!any(valid_in)) {
       return(rep(NA_real_, n))
@@ -202,8 +214,8 @@ match_eaf_ref <- function(tbl, dbsnp_path, pop = NULL, impute_freq_file = NULL) 
     key_cols <- c("RSID", "EffectAllele", "OtherAllele")
   }
 
-  # Drop NA keys and deduplicate reference so lookup is strictly many-to-one
-  ref_valid <- Reduce(`&`, lapply(key_cols, \(col) !is.na(ref_dt[[col]])))
+  # Drop NA keys/EAF and deduplicate reference so lookup is strictly many-to-one
+  ref_valid <- Reduce(`&`, lapply(key_cols, \(col) !is.na(ref_dt[[col]]))) & !is.na(ref_dt[["EAF"]])
   ref_dt <- ref_dt[ref_valid]
   if (nrow(ref_dt) == 0L) {
     return(rep(NA_real_, n))
@@ -211,15 +223,14 @@ match_eaf_ref <- function(tbl, dbsnp_path, pop = NULL, impute_freq_file = NULL) 
   ref_dt <- unique(ref_dt, by = key_cols)
 
   in_idx <- which(valid_in)
-  query_direct <- data.table::as.data.table(lapply(key_cols, \(col) tbl[[col]][in_idx]))
+  query_direct <- data.table::as.data.table(lapply(key_cols, \(col) {
+    if (col == "POS_38") as.integer(tbl[[col]][in_idx]) else as.character(tbl[[col]][in_idx])
+  }))
   data.table::setnames(query_direct, key_cols)
-  if ("POS_38" %in% key_cols) {
-    query_direct[["POS_38"]] <- as.integer(query_direct[["POS_38"]])
-  }
   idx1 <- ref_dt[query_direct, on = key_cols, mult = "first", which = TRUE]
   eaf_matched <- ref_dt[["EAF"]][idx1]
 
-  miss <- which(is.na(eaf_matched))
+  miss <- which(is.na(idx1))
   if (length(miss) > 0L) {
     query_swapped <- query_direct[miss]
     ea_tmp <- query_swapped[["EffectAllele"]]

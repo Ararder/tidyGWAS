@@ -80,8 +80,8 @@ map_to_dbsnp <- function(tbl, dbsnp_path, build = c("NA", "37", "38"), cols = NU
     }
 
     q <- dset |>
-      dplyr::select(dplyr::all_of(sel_cols)) |>
-      dplyr::semi_join(arrow::arrow_table(RSID = rs_int), by = "RSID")
+      dplyr::semi_join(arrow::arrow_table(RSID = rs_int), by = "RSID") |>
+      dplyr::select(dplyr::all_of(sel_cols))
     if ("RSID" %in% sel_cols) {
       q <- dplyr::mutate(q, RSID = paste0("rs", RSID))
     }
@@ -145,11 +145,12 @@ allele_in_alt <- function(al, alt) {
 }
 
 match_alleles_to_dbsnp <- function(ea, oa, ref, alt, no_entry, quiet = FALSE) {
-  ok_direct <- !no_entry & !is.na(ref) & (
+  valid_in <- !no_entry & !is.na(ea) & !is.na(oa) & !is.na(ref)
+  ok_direct <- valid_in & (
     (ea == ref & allele_in_alt(oa, alt)) |
       (oa == ref & allele_in_alt(ea, alt))
   )
-  need_flip <- which(!no_entry & !ok_direct)
+  need_flip <- which(valid_in & !ok_direct)
   flipped_ok <- integer()
 
   if (length(need_flip) > 0L) {
@@ -158,7 +159,7 @@ match_alleles_to_dbsnp <- function(ea, oa, ref, alt, no_entry, quiet = FALSE) {
     oa_f <- unname(comp[oa[need_flip]])
     ref_f <- ref[need_flip]
     alt_f <- alt[need_flip]
-    is_f <- !is.na(ref_f) & (
+    is_f <- !is.na(ea_f) & !is.na(oa_f) & !is.na(ref_f) & (
       (ea_f == ref_f & allele_in_alt(oa_f, alt_f)) |
         (oa_f == ref_f & allele_in_alt(ea_f, alt_f))
     )

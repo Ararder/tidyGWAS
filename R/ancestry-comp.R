@@ -103,8 +103,8 @@ ancestry_comp <- function(tbl, dbsnp_path, min_cor = 0.4, sum_to_one=TRUE) {
         .default = ancestry
       )
     ) |>
-    dplyr::arrange(dplyr::desc(est)) |>
-    dplyr::summarise(est = sum(est), .by = "ancestry")
+    dplyr::summarise(est = sum(est), .by = "ancestry") |>
+    dplyr::arrange(dplyr::desc(est))
 
 
 }
@@ -116,6 +116,7 @@ ancestry_comp <- function(tbl, dbsnp_path, min_cor = 0.4, sum_to_one=TRUE) {
 
 
 format_anc_comp_data <- function(tbl, path) {
+  check_columns(c("RSID", "EffectAllele", "OtherAllele", "EAF"), tbl)
   ref_ds <- arrow::open_dataset(path)
   n_ref <- nrow(ref_ds)
   pcs_names <- paste0("pc", seq_len(16L))
@@ -163,7 +164,7 @@ format_anc_comp_data <- function(tbl, path) {
     ref_keys <- ref_matched[, c("RSID", "EffectAllele", "OtherAllele"), with = FALSE]
     ref_keys[["ref_row"]] <- seq_len(nrow(ref_keys))
     data.table::setnames(snps, c("EffectAllele", "OtherAllele"), c("EA_in", "OA_in"))
-    j <- ref_keys[snps, on = "RSID", nomatch = NULL]
+    j <- ref_keys[snps, on = "RSID", nomatch = NULL, allow.cartesian = TRUE]
     direct <- j[["EA_in"]] == j[["EffectAllele"]] & j[["OA_in"]] == j[["OtherAllele"]]
     swapped <- j[["EA_in"]] == j[["OtherAllele"]] & j[["OA_in"]] == j[["EffectAllele"]]
     keep <- direct | swapped

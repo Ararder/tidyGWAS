@@ -66,6 +66,15 @@ guess_names <- function(tbl) {
 
     if(length(succesful_mapping) > 0) {
       for(i in seq_along(succesful_mapping)) cli::cli_alert_success("{names(succesful_mapping)[i]} -> {succesful_mapping[i]}")
+      ambig_allele_cols <- c("REF", "REFERENCE_ALLELE", "REF_ALLELE", "REFERENCEALLELE", "ALT", "ALT_ALLELE")
+      mapped_ambig <- unname(succesful_mapping)[toupper(unname(succesful_mapping)) %in% ambig_allele_cols]
+      if (length(mapped_ambig) > 0L) {
+        cli::cli_warn(c(
+          "Mapped ambiguous allele column(s) {.val {mapped_ambig}} via the fallback dictionary (`REF` -> `EffectAllele`, `ALT` -> `OtherAllele`).",
+          "i" = "Many GWAS formats (e.g. VCF, Pan-UKB, OpenGWAS) report effects relative to `ALT` as `EffectAllele`, which is the opposite orientation.",
+          "i" = "Verify effect allele direction or pass explicit {.arg column_names} (e.g. `column_names = list(EffectAllele = \"ALT\", OtherAllele = \"REF\")`)."
+        ))
+      }
       success <- c(success, succesful_mapping)
     } else {
       cli::cli_alert_danger("No additional mappings found")
@@ -77,8 +86,8 @@ guess_names <- function(tbl) {
 
 
   missing <- setdiff(cols, unname(unlist(success)))
-  # rowid should not be reported as an unmapped column
-  missing <- missing[missing != "rowid"]
+  # Already-valid tidyGWAS columns (and rowid) are kept directly, not unmapped extras
+  missing <- setdiff(missing, valid_column_names)
   if (length(missing)) cli::cli_alert_warning(
     "extra column(s) {.val {missing}} were not mapped to a tidyGWAS column"
   )
