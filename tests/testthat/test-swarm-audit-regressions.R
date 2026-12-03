@@ -370,3 +370,184 @@ test_that("detect_indels() validates indel alleles while preserving ACGT and PGC
   expect_identical(res$EffectAllele[order(res$rowid)], c("AT", "I2", "I7"))
   expect_identical(res$OtherAllele[order(res$rowid)], c("A", "D", "D"))
 })
+
+# -----------------------------------------------------------------------------
+# Follow-up Patch Items (1), (2), (4), (5), (6): #21, #22, #25, #31, #32, #33
+# -----------------------------------------------------------------------------
+
+test_that("guess_names() warns on fallback dictionary REF/ALT mapping but not on FINNGEN template", {
+  # Fallback dictionary mapping of uppercase REF/ALT triggers ambiguous orientation warning
+  vcf_like <- dplyr::tibble(
+    CHR = "1", POS = 100000L, REF = "A", ALT = "G",
+    AF = 0.25, BETA = 0.05, SE = 0.01, P = 1e-6
+  )
+  expect_warning(
+    g_vcf <- guess_names(vcf_like),
+    regexp = "ambiguous allele column.*column_names"
+  )
+  expect_identical(g_vcf$EffectAllele, "A")
+  expect_identical(g_vcf$OtherAllele, "G")
+
+  # Matched FINNGEN template (lowercase ref/alt) must NOT emit the ambiguous REF/ALT warning
+  finngen <- dplyr::tibble(
+    `#chrom` = "1", pos = 100000L, rsids = "rs1000001",
+    alt = "G", ref = "A", af_alt = 0.25,
+    pval = 1e-6, beta = 0.05, sebeta = 0.01
+  )
+  expect_no_warning(g_fg <- guess_names(finngen))
+  expect_identical(g_fg$EffectAllele, "G")
+  expect_identical(g_fg$OtherAllele, "A")
+})
+
+test_that("repair_stats() sets monomorphic imputed EAF (<=0 or >=1) to NA while flag_discrep_freq keeps 0/1", {
+  # Bundled EAF_REF_1KG has EAS EAF = 1.0 at CHR=1, POS_38=119883302
+  inp_mono <- dplyr::tibble(
+    CHR = "1", POS_38 = 119883302L, EffectAllele = "A", OtherAllele = "G",
+    Z = 3.5, N = 50000L
+  )
+  r_mono <- repair_stats(inp_mono, dbsnp_path = dbsnp_path, impute_freq = "EAS")
+  expect_identical(nrow(r_mono), 1L)
+  expect_true(is.na(r_mono$EAF))
+  expect_true(is.na(r_mono$B))
+  expect_true(is.na(r_mono$SE))
+
+  # Custom impute_freq_file with EAF = 0, 1, and 0.25 sets only 0 and 1 to NA
+  freq_path <- withr::local_tempfile(fileext = ".parquet")
+  arrow::write_parquet(
+    dplyr::tibble(
+      RSID = c("rs1000001", "rs1000002", "rs1000003"),
+      EffectAllele = c("G", "T", "A"),
+      OtherAllele = c("A", "C", "G"),
+      EAF = c(0.0, 1.0, 0.25)
+    ),
+    freq_path
+  )
+  inp_ff <- dplyr::tibble(
+    RSID = c("rs1000001", "rs1000002", "rs1000003"),
+    EffectAllele = c("G", "T", "A"),
+    OtherAllele = c("A", "C", "G")
+  )
+  r_ff <- repair_stats(inp_ff, dbsnp_path = dbsnp_path, impute_freq_file = freq_path)
+  expect_identical(nrow(r_ff), 3L)
+  expect_true(is.na(r_ff$EAF[1L]))
+  expect_true(is.na(r_ff$EAF[2L]))
+  expect_equal(r_ff$EAF[3L], 0.25)
+
+  # add_freq_diff_flag() still uses exact 0/1 reference EAF to flag discrepancies
+  inp_flag <- dplyr::tibble(
+    CHR = "1", POS_38 = 119883302L, EffectAllele = "A", OtherAllele = "G",
+    EAF = 0.50
+  )
+  r_flag <- add_freq_diff_flag(inp_flag, flag_discrep_freq = "EAS", dbsnp_path = dbsnp_path)
+  expect_identical(r_flag$discrep_freq, TRUE)
+})
+
+test_that("repair_stats() warns when imputed P from large |Z| underflows to 0 without altering P", {
+  inp_big_z <- dplyr::tibble(
+    CHR = "1", POS = 100L, EffectAllele = "G", OtherAllele = "A",
+    B = 1.0, SE = 0.02
+  )
+  expect_warning(
+    res_big <- repair_stats(inp_big_z),
+    regexp = "underflowed to 0"
+  )
+  expect_identical(res_big$P, 0)
+
+  inp_ok_z <- dplyr::tibble(
+    CHR = "1", POS = 100L, EffectAllele = "G", OtherAllele = "A",
+    B = 0.03, SE = 0.01
+  )
+  expect_no_warning(res_ok <- repair_stats(inp_ok_z))
+  expect_gt(res_ok$P, 0)
+})
+
+test_that("ancestry_comp() sorts after summing recoded ancestries, validates columns, and allows cartesian ref joins", {
+  ref_anc <- arrow::read_parquet(file.path(dbsnp_path, "ancestry_data.parquet"))
+  mix_eaf <- 0.27 * ref_anc$europe_south_east + 0.27 * ref_anc$europe_north_east + 0.46 * ref_anc$japan
+  anc_in <- dplyr::tibble(
+    RSID = ref_anc$RSID,
+    EffectAllele = ref_anc$EffectAllele,
+    OtherAllele = ref_anc$OtherAllele,
+    EAF = mix_eaf
+  )
+
+  anc_out <- ancestry_comp(anc_in, dbsnp_path)
+  expect_identical(anc_out$ancestry[1L], "europe_east")
+  expect_gt(anc_out$est[1L], anc_out$est[2L])
+
+  # Missing required column aborts cleanly naming the missing column
+  expect_error(
+    ancestry_comp(dplyr::select(anc_in, -EAF), dbsnp_path),
+    regexp = "EAF"
+  )
+
+  # Duplicate RSIDs in reference + input do not trigger data.table Cartesian error
+  tmp_dir <- withr::local_tempdir()
+  dup_ref <- dplyr::bind_rows(dplyr::slice_head(ref_anc, n = 500L), dplyr::slice_head(ref_anc, n = 10L))
+  arrow::write_parquet(dup_ref, file.path(tmp_dir, "ancestry_data.parquet"))
+  dup_in <- dplyr::bind_rows(dplyr::slice_head(anc_in, n = 500L), dplyr::slice_head(anc_in, n = 500L))
+  res_cart <- ancestry_comp(dup_in, tmp_dir)
+  expect_s3_class(res_cart, "tbl_df")
+})
+
+test_that("rewrite regressions #25, #31, #32, #33 are fixed cleanly", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+
+  # #25: match_alleles_to_dbsnp() never returns NA incompat_alleles on half-NA alleles
+  m_na <- match_alleles_to_dbsnp(
+    ea = c(NA_character_, "G"),
+    oa = c("G", NA_character_),
+    ref = c("A", "A"),
+    alt = c("G", "G"),
+    no_entry = c(FALSE, FALSE)
+  )
+  expect_identical(m_na$incompat_alleles, c(TRUE, TRUE))
+  expect_identical(m_na$strand_flipped, c(FALSE, FALSE))
+
+  # #31: match_eaf_ref() handles integer CHR, int64 POS, missing columns, and NA ref EAF
+  eaf_dir <- file.path(syn_dbsnp, "EAF_REF_1KG")
+  eaf_df <- arrow::open_dataset(eaf_dir) |> dplyr::collect()
+  unlink(eaf_dir, recursive = TRUE)
+  eaf_tbl <- arrow::arrow_table(
+    POS = arrow::Array$create(as.integer(eaf_df$POS))$cast(arrow::int64()),
+    OtherAllele = eaf_df$OtherAllele,
+    EffectAllele = eaf_df$EffectAllele,
+    EAF = eaf_df$EAF,
+    CHR = eaf_df$CHR,
+    ancestry = eaf_df$ancestry
+  )
+  arrow::write_dataset(eaf_tbl, eaf_dir, partitioning = "ancestry")
+
+  syn_38_int <- make_synthetic_sumstat("38") |>
+    dplyr::rename(POS_38 = POS) |>
+    dplyr::mutate(CHR = as.integer(CHR)) |>
+    dplyr::select(-EAF)
+  expect_equal(match_eaf_ref(syn_38_int, dbsnp_path = syn_dbsnp, pop = "EUR"), c(0.25, 0.70, 0.15, 0.40, 0.65))
+  expect_error(match_eaf_ref(dplyr::select(syn_38_int, -POS_38), dbsnp_path = syn_dbsnp, pop = "EUR"), regexp = "POS_38")
+
+  # #32: map_to_dbsnp(build = "NA", cols = ...) works when cols omits RSID
+  m_cols <- map_to_dbsnp(
+    dplyr::tibble(RSID = "rs1000001"),
+    dbsnp_path = syn_dbsnp,
+    build = "NA",
+    cols = c("CHR", "POS_38")
+  )
+  expect_identical(nrow(m_cols), 1L)
+  expect_named(m_cols, c("CHR", "POS_38"))
+  expect_identical(m_cols$POS_38, 110000L)
+
+  # #33: guess_names() does not emit 'extra column(s)' warning for already-valid tidyGWAS columns
+  df_std <- dplyr::tibble(
+    MarkerName = "rs1000001", Allele1 = "G", Allele2 = "A",
+    Effect = 0.05, SE = 0.01, P = 1e-5, INFO = 0.99
+  )
+  msgs <- character()
+  withCallingHandlers(
+    guess_names(df_std),
+    message = \(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+  expect_false(any(grepl("extra column\\(s\\)", msgs)))
+})

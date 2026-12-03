@@ -55,10 +55,13 @@ test_that("repair_stats() imputes P from Z accurately", {
 
   expect_equal(res$P, stats::pnorm(-abs(syn$Z)) * 2)
 
-  # Fixture check
+  # Fixture check (T1D HLA region has extreme |Z| > 37.6 that underflow P to 0)
   no_indels <- flag_indels(pval_as_char_df) |> dplyr::filter(!indel)
   without_p <- dplyr::select(no_indels, -P)
-  ll <- repair_stats(without_p)
+  expect_warning(
+    ll <- repair_stats(without_p),
+    regexp = "underflowed to 0"
+  )
   expect_equal(ll$P, as.double(no_indels$P), tolerance = 0.01)
 })
 
