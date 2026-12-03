@@ -39,6 +39,8 @@ flag_duplicates <- function(tbl, column = c("rsid", "chr_pos", "chr_pos_ref_alt"
     rsid_ref_alt = c("RSID", "EffectAllele", "OtherAllele")
   )
 
+  check_columns(columns, tbl)
+
   if (nrow(tbl) == 0L) {
     tbl[[new_name]] <- logical()
     return(tbl)
@@ -82,8 +84,16 @@ flag_duplicates <- function(tbl, column = c("rsid", "chr_pos", "chr_pos_ref_alt"
 flag_indels <- function(tbl) {
   stopifnot(all(c("EffectAllele", "OtherAllele") %in% colnames(tbl)))
   acgt <- c("A", "C", "G", "T")
-  ea <- if (is.character(tbl$EffectAllele)) tbl$EffectAllele else as.character(tbl$EffectAllele)
-  oa <- if (is.character(tbl$OtherAllele)) tbl$OtherAllele else as.character(tbl$OtherAllele)
+  ea <- if (is.character(tbl$EffectAllele) && !is.object(tbl$EffectAllele)) {
+    tbl$EffectAllele
+  } else {
+    as.character(tbl$EffectAllele)
+  }
+  oa <- if (is.character(tbl$OtherAllele) && !is.object(tbl$OtherAllele)) {
+    tbl$OtherAllele
+  } else {
+    as.character(tbl$OtherAllele)
+  }
 
   bad_ea <- !(ea %in% acgt)
   bad_oa <- !(oa %in% acgt)

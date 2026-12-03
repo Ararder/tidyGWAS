@@ -92,16 +92,16 @@ standardize_column_order <- function(tbl, extra_columns = character()) {
     dplyr::all_of(extra_columns)
   )
   for (col in intersect(char_cols, colnames(out))) {
-    if (!is.character(out[[col]])) out[[col]] <- as.character(out[[col]])
+    if (!is.character(out[[col]]) || is.object(out[[col]])) out[[col]] <- as.character(out[[col]])
   }
   for (col in intersect(integer_cols, colnames(out))) {
-    if (!is.integer(out[[col]])) out[[col]] <- as.integer(out[[col]])
+    if (!is.integer(out[[col]]) || is.object(out[[col]])) out[[col]] <- as.integer(out[[col]])
   }
   for (col in intersect(double, colnames(out))) {
-    if (!is.double(out[[col]])) out[[col]] <- as.double(out[[col]])
+    if (!is.double(out[[col]]) || is.object(out[[col]])) out[[col]] <- as.double(out[[col]])
   }
   for (col in intersect(logical, colnames(out))) {
-    if (!is.logical(out[[col]])) out[[col]] <- as.logical(out[[col]])
+    if (!is.logical(out[[col]]) || is.object(out[[col]])) out[[col]] <- as.logical(out[[col]])
   }
   out
 }

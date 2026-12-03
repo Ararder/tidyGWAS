@@ -229,16 +229,16 @@ end_message <- function(tbl, col) {
 
 validate_chr <- function(tbl) {
   valid_chr <- c(as.character(1:22), "X", "Y", "MT", "XY")
+  chr_remap <- c(M = "MT", "23" = "X", "24" = "Y", "25" = "XY", "26" = "MT")
   chr_raw <- as.character(tbl$CHR)
   u_chr <- unique(chr_raw)
   norm_chr <- toupper(trimws(u_chr))
   norm_chr <- sub("CHR", "", norm_chr, fixed = TRUE)
   norm_chr <- sub("CH", "", norm_chr, fixed = TRUE)
-  norm_chr[norm_chr == "M"] <- "MT"
-  norm_chr[norm_chr == "23"] <- "X"
-  norm_chr[norm_chr == "24"] <- "Y"
-  norm_chr[norm_chr == "25"] <- "XY"
-  norm_chr[norm_chr == "26"] <- "MT"
+  hit <- match(norm_chr, names(chr_remap))
+  if (any(!is.na(hit))) {
+    norm_chr[!is.na(hit)] <- unname(chr_remap[hit[!is.na(hit)]])
+  }
   chr_out <- norm_chr[match(chr_raw, u_chr)]
   tbl$CHR <- chr_out
   tbl$invalid_CHR <- !(chr_out %in% valid_chr) | is.na(chr_out)
@@ -248,7 +248,11 @@ validate_chr <- function(tbl) {
 
 validate_effectallele <- function(tbl) {
   possible_alleles <- c("A", "C", "G", "T")
-  ea <- if (is.character(tbl$EffectAllele)) tbl$EffectAllele else as.character(tbl$EffectAllele)
+  ea <- if (is.character(tbl$EffectAllele) && !is.object(tbl$EffectAllele)) {
+    tbl$EffectAllele
+  } else {
+    as.character(tbl$EffectAllele)
+  }
   bad <- !(ea %in% possible_alleles)
   if (any(bad)) {
     ea[bad] <- toupper(trimws(ea[bad]))
@@ -261,7 +265,11 @@ validate_effectallele <- function(tbl) {
 
 validate_otherallele <- function(tbl) {
   possible_alleles <- c("A", "C", "G", "T")
-  oa <- if (is.character(tbl$OtherAllele)) tbl$OtherAllele else as.character(tbl$OtherAllele)
+  oa <- if (is.character(tbl$OtherAllele) && !is.object(tbl$OtherAllele)) {
+    tbl$OtherAllele
+  } else {
+    as.character(tbl$OtherAllele)
+  }
   bad <- !(oa %in% possible_alleles)
   if (any(bad)) {
     oa[bad] <- toupper(trimws(oa[bad]))
@@ -273,7 +281,7 @@ validate_otherallele <- function(tbl) {
 }
 
 validate_pos <- function(tbl) {
-  pos <- if (is.integer(tbl$POS)) tbl$POS else as.integer(tbl$POS)
+  pos <- if (is.integer(tbl$POS) && !is.object(tbl$POS)) tbl$POS else as.integer(tbl$POS)
   tbl$POS <- pos
   tbl$invalid_POS <- !is.finite(pos) | pos <= 0L | pos >= 1e9L
   tbl
@@ -281,7 +289,7 @@ validate_pos <- function(tbl) {
 
 
 validate_b <- function(tbl) {
-  b <- if (is.double(tbl$B)) tbl$B else as.double(tbl$B)
+  b <- if (is.double(tbl$B) && !is.object(tbl$B)) tbl$B else as.double(tbl$B)
   tbl$B <- b
   median_b <- round(stats::median(b, na.rm = TRUE), 5)
   if (is.na(median_b)) {
@@ -302,7 +310,7 @@ validate_b <- function(tbl) {
 }
 
 validate_p <- function(tbl, convert_p) {
-  p <- if (is.double(tbl$P)) tbl$P else as.double(tbl$P)
+  p <- if (is.double(tbl$P) && !is.object(tbl$P)) tbl$P else as.double(tbl$P)
   is_zero <- !is.na(p) & p == 0
   if (any(is_zero)) {
     p[is_zero] <- convert_p
@@ -313,7 +321,7 @@ validate_p <- function(tbl, convert_p) {
 }
 
 validate_z <- function(tbl) {
-  z <- if (is.double(tbl$Z)) tbl$Z else as.double(tbl$Z)
+  z <- if (is.double(tbl$Z) && !is.object(tbl$Z)) tbl$Z else as.double(tbl$Z)
   inv <- !is.finite(z)
   tbl$Z <- z
   tbl$invalid_Z <- inv
@@ -335,21 +343,21 @@ validate_z <- function(tbl) {
 
 
 validate_se <- function(tbl) {
-  se <- if (is.double(tbl$SE)) tbl$SE else as.double(tbl$SE)
+  se <- if (is.double(tbl$SE) && !is.object(tbl$SE)) tbl$SE else as.double(tbl$SE)
   tbl$SE <- se
   tbl$invalid_SE <- !is.finite(se) | se <= 0
   tbl
 }
 
 validate_eaf <- function(tbl) {
-  eaf <- if (is.double(tbl$EAF)) tbl$EAF else as.double(tbl$EAF)
+  eaf <- if (is.double(tbl$EAF) && !is.object(tbl$EAF)) tbl$EAF else as.double(tbl$EAF)
   tbl$EAF <- eaf
   tbl$invalid_EAF <- !is.finite(eaf) | eaf <= 0 | eaf >= 1
   tbl
 }
 
 validate_positive_int <- function(tbl, col) {
-  v <- if (is.integer(tbl[[col]])) tbl[[col]] else as.integer(tbl[[col]])
+  v <- if (is.integer(tbl[[col]]) && !is.object(tbl[[col]])) tbl[[col]] else as.integer(tbl[[col]])
   tbl[[col]] <- v
   tbl[[paste0("invalid_", col)]] <- !is.finite(v) | v <= 0L
   tbl
@@ -361,7 +369,7 @@ validate_controln <- function(tbl) validate_positive_int(tbl, "ControlN")
 validate_effectiven <- function(tbl) validate_positive_int(tbl, "EffectiveN")
 
 validate_info <- function(tbl) {
-  info <- if (is.double(tbl$INFO)) tbl$INFO else as.double(tbl$INFO)
+  info <- if (is.double(tbl$INFO) && !is.object(tbl$INFO)) tbl$INFO else as.double(tbl$INFO)
   tbl$INFO <- info
   # some leeway here, info is sometimes about 1
   tbl$invalid_INFO <- !is.finite(info) | info <= 0 | info > 2

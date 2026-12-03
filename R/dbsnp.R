@@ -145,6 +145,8 @@ allele_in_alt <- function(al, alt) {
 }
 
 match_alleles_to_dbsnp <- function(ea, oa, ref, alt, no_entry, quiet = FALSE) {
+  if (!is.character(ea) || is.object(ea)) ea <- as.character(ea)
+  if (!is.character(oa) || is.object(oa)) oa <- as.character(oa)
   valid_in <- !no_entry & !is.na(ea) & !is.na(oa) & !is.na(ref)
   ok_direct <- valid_in & (
     (ea == ref & allele_in_alt(oa, alt)) |
@@ -320,6 +322,12 @@ repair_ids <- function(tbl, repair = c("rsid", "pos"), build = c("NA", "37", "38
   if (any(allele_res$strand_flipped)) {
     comp <- c(A = "T", T = "A", G = "C", C = "G")
     is_flipped <- allele_res$strand_flipped
+    if (!is.character(tbl$EffectAllele) || is.object(tbl$EffectAllele)) {
+      tbl$EffectAllele <- as.character(tbl$EffectAllele)
+    }
+    if (!is.character(tbl$OtherAllele) || is.object(tbl$OtherAllele)) {
+      tbl$OtherAllele <- as.character(tbl$OtherAllele)
+    }
     tbl$EffectAllele[is_flipped] <- unname(comp[tbl$EffectAllele[is_flipped]])
     tbl$OtherAllele[is_flipped] <- unname(comp[tbl$OtherAllele[is_flipped]])
   }

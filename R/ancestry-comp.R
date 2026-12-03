@@ -165,8 +165,9 @@ format_anc_comp_data <- function(tbl, path) {
     ref_keys[["ref_row"]] <- seq_len(nrow(ref_keys))
     data.table::setnames(snps, c("EffectAllele", "OtherAllele"), c("EA_in", "OA_in"))
     j <- ref_keys[snps, on = "RSID", nomatch = NULL, allow.cartesian = TRUE]
-    direct <- j[["EA_in"]] == j[["EffectAllele"]] & j[["OA_in"]] == j[["OtherAllele"]]
-    swapped <- j[["EA_in"]] == j[["OtherAllele"]] & j[["OA_in"]] == j[["EffectAllele"]]
+    ref_ok <- !is.na(j[["EffectAllele"]]) & !is.na(j[["OtherAllele"]])
+    direct <- ref_ok & j[["EA_in"]] == j[["EffectAllele"]] & j[["OA_in"]] == j[["OtherAllele"]]
+    swapped <- ref_ok & j[["EA_in"]] == j[["OtherAllele"]] & j[["OA_in"]] == j[["EffectAllele"]]
     keep <- direct | swapped
     n_direct <- sum(direct)
     n_swapped <- sum(swapped)
