@@ -34,6 +34,7 @@ Imports:
     R.utils,
     ldsR (>= 0.2.0)
 Suggests: 
+    bit64,
     knitr,
     Matrix,
     quadprog,

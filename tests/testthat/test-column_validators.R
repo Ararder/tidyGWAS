@@ -233,3 +233,20 @@ test_that("validators trim leading/trailing whitespace on CHR, RSID, EffectAllel
   expect_identical(nrow(res), 5L)
   expect_identical(sort(res$RSID), sort(make_synthetic_sumstat("37")$RSID))
 })
+
+test_that("validators coerce classed numeric vectors (e.g. bit64::integer64) to plain base types", {
+  classed_p <- structure(c(0, 0.05), class = "classed_double")
+  df <- dplyr::tibble(rowid = 1:2, P = classed_p)
+  res <- validate_p(df, convert_p = 1e-300)
+  expect_false(is.object(res$P))
+  expect_equal(res$P, c(1e-300, 0.05))
+  expect_identical(res$invalid_P, c(FALSE, FALSE))
+
+  if (rlang::is_installed("bit64")) {
+    df64 <- dplyr::tibble(rowid = 1:2, P = bit64::as.integer64(c(0, 1)))
+    res64 <- validate_p(df64, convert_p = 1e-300)
+    expect_false(is.object(res64$P))
+    expect_equal(res64$P, c(1e-300, 1))
+    expect_identical(res64$invalid_P, c(FALSE, FALSE))
+  }
+})

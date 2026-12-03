@@ -81,6 +81,7 @@ test_that("flag_duplicates() marks all rows in duplicate sets across all four ke
   df_exact <- dplyr::bind_rows(df, dplyr::slice(df, 1L))
   expect_identical(flag_duplicates(df_exact, "chr_pos_ref_alt")$dup_chr_pos_ref_alt, c(TRUE, FALSE, FALSE, FALSE, TRUE))
   expect_identical(flag_duplicates(df_exact, "rsid_ref_alt")$dup_rsid_ref_alt, c(TRUE, FALSE, FALSE, FALSE, TRUE))
+  expect_error(flag_duplicates(dplyr::select(df, -RSID), "rsid"), "RSID")
 })
 
 test_that("flag_invalid_rsid() rejects malformed 'r<digits>' without 's'", {

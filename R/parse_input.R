@@ -1,9 +1,6 @@
 parse_input <- function(tbl, ...) {
-  # -------------------------------------------------------------------------
-
-  prevent_err(...)
   args <- rlang::list2(...)
-  if("delim" %in% names(args)) {
+  if ("delim" %in% names(args)) {
     cli::cli_alert_warning(
       "
           The use of the delim argument has been superceded.
@@ -11,57 +8,55 @@ parse_input <- function(tbl, ...) {
           In most instances this should result in automatic detection of the delimiter.
           Arguments can still be passed from tidyGWAS() to fread() with ..."
     )
+    args$delim <- NULL
   }
 
-
-
-  # -------------------------------------------------------------------------
-  if(is_data_frame(tbl)) {
+  local_path <- NULL
+  if (is_data_frame(tbl)) {
     gwas <- tbl
   } else if (is_gwas_catalog(tbl)) {
-
     cli::cli_alert_success(
       "Detected a study ID: {.emph {tbl}}. Fetching data from the GWAS Catalog"
     )
     fp <- from_gwas_catalog(study_id = tbl)
+    local_path <- fp
     gwas <- arrow::read_delim_arrow(fp, delim = "\t")
-
-  } else if(is_url(tbl)) {
-
-
-    tempdir <- tempdir()
-    dest <- file.path(tempdir, basename(tbl))
+  } else if (is_url(tbl)) {
+    clean_url <- sub("[?#].*$", "", tbl)
+    dest <- file.path(tempdir(), basename(clean_url))
     cli::cli_alert_info(
       "Detected a URL: {.emph {tbl}}. Attempting to download the file.,
       Saving to {.path {dest}}
-      ")
-
-
+      "
+    )
     curl::curl_download(
       url = tbl,
       destfile = dest,
-      quiet = FALSE,
+      quiet = FALSE
     )
-
-    gwas <- data.table::fread(dest)
-
-
+    local_path <- dest
+    gwas <- do.call(data.table::fread, c(list(input = dest), args))
   } else if (is_local_filepath(tbl)) {
-
-    gwas <- data.table::fread(tbl, ...)
+    local_path <- tbl
+    gwas <- do.call(data.table::fread, c(list(input = tbl), args))
+  } else {
+    cli::cli_abort(
+      "Input {.val {tbl}} is not a data.frame, GWAS Catalog study ID, URL, or existing local file."
+    )
   }
 
-
-
-
-  if(rlang::is_scalar_character(tbl)) {
-    filename <- basename(tbl)
-    md5 <- tools::md5sum(tbl)
+  if (!is.null(local_path)) {
+    filename <- basename(local_path)
+    md5 <- tools::md5sum(local_path)
   } else {
     filename <- "raw"
     md5 <- NULL
   }
 
+  if (anyDuplicated(colnames(gwas)) > 0L) {
+    dups <- unique(colnames(gwas)[duplicated(colnames(gwas))])
+    cli::cli_abort("Input data contains duplicate column name(s): {.val {dups}}.")
+  }
 
   if (!"rowid" %in% colnames(gwas)) {
     gwas$rowid <- seq_len(nrow(gwas))
@@ -115,10 +110,6 @@ is_local_filepath <- function(obj) {
 
 }
 
-prevent_err <- function(delim) {
-  return(NULL)
-}
-
 # Part 1: column standardization & extra-column extraction --------------------
 
 prepare_input_columns <- function(
@@ -129,12 +120,50 @@ prepare_input_columns <- function(
     ControlN = NULL,
     N = NULL
 ) {
+  orig_cols <- colnames(tbl)
+
   if (!is.null(CaseN)) tbl <- dplyr::mutate(tbl, CaseN = {{ CaseN }})
   if (!is.null(ControlN)) tbl <- dplyr::mutate(tbl, ControlN = {{ ControlN }})
   if (!is.null(N)) tbl <- dplyr::mutate(tbl, N = {{ N }})
 
+  user_mapped_other <- !is.null(column_names) && ("OtherAllele" %in% names(column_names))
+  if (!user_mapped_other && !("OtherAllele" %in% colnames(tbl))) {
+    upper_cols <- toupper(colnames(tbl))
+    is_plink2_no_omitted <- (
+      all(c("#CHROM", "POS", "A1", "REF", "ALT") %in% upper_cols) ||
+        (
+          all(c("CHROM", "POS", "A1", "REF", "ALT") %in% upper_cols) &&
+            any(c("OBS_CT", "T_STAT", "Z_STAT", "LOG(OR)_SE", "TEST") %in% upper_cols)
+        )
+    ) && !any(c("OMITTED", "AX", "A2") %in% upper_cols)
+
+    if (is_plink2_no_omitted) {
+      a1_col <- colnames(tbl)[match("A1", upper_cols)]
+      ref_col <- colnames(tbl)[match("REF", upper_cols)]
+      alt_col <- colnames(tbl)[match("ALT", upper_cols)]
+      a1_v <- trimws(toupper(as.character(tbl[[a1_col]])))
+      ref_v <- trimws(toupper(as.character(tbl[[ref_col]])))
+      alt_v <- trimws(toupper(as.character(tbl[[alt_col]])))
+      multi_alt <- !is.na(alt_v) & grepl(",", alt_v, fixed = TRUE)
+      tbl$OtherAllele <- dplyr::case_when(
+        multi_alt ~ NA_character_,
+        !is.na(a1_v) & !is.na(alt_v) & a1_v == alt_v ~ ref_v,
+        !is.na(a1_v) & !is.na(ref_v) & a1_v == ref_v ~ alt_v,
+        TRUE ~ NA_character_
+      )
+      n_na_other <- sum(is.na(tbl$OtherAllele))
+      cli::cli_alert_info(
+        paste0(
+          "Detected PLINK2 `.glm` format without `OMITTED`/`AX`; derived {.field OtherAllele} ",
+          "from `REF`, `ALT`, and `A1` ({n_na_other} row{?s} with multi-allelic `ALT` or ",
+          "unmatched alleles set to NA and will be filtered)."
+        )
+      )
+    }
+  }
+
   if (is.null(column_names)) {
-    tbl <- guess_names(tbl)
+    tbl <- guess_names(tbl, orig_cols = orig_cols)
   } else {
     nm <- names(column_names)
     if (is.null(nm) || any(is.na(nm) | nm == "")) {
@@ -161,7 +190,7 @@ prepare_input_columns <- function(
       tbl <- dplyr::select(tbl, -dplyr::all_of(overwritten))
     }
     tbl <- dplyr::rename(tbl, !!!column_names)
-    tbl <- guess_names(tbl)
+    tbl <- guess_names(tbl, orig_cols = orig_cols)
   }
 
   extra_columns <- character()

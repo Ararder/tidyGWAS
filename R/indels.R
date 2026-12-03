@@ -22,13 +22,28 @@ map_indels_dbsnp <- function(tbl, by = "chr:pos", dbsnp_path) {
 
 
 
-    ref <- dplyr::inner_join(ref_37, ref_38, by = c("RSID", "EffectAllele", "OtherAllele"), suffix = c("_37", "_38")) |>
-      dplyr::filter(!is.na(CHR_37) & !is.na(CHR_38)) |>
-      dplyr::filter(CHR_37 == CHR_38) |>
+    ref <- dplyr::inner_join(
+      ref_37, ref_38,
+      by = c("RSID", "EffectAllele", "OtherAllele"),
+      suffix = c("_37", "_38"),
+      relationship = "many-to-many"
+    ) |>
+      dplyr::filter(!is.na(CHR_37) & !is.na(CHR_38) & CHR_37 == CHR_38) |>
       dplyr::rename(CHR = CHR_38) |>
-      dplyr::select(-dplyr::any_of(c("CHR_37")))
+      dplyr::select(-dplyr::any_of(c("CHR_37"))) |>
+      dplyr::arrange(
+        dplyr::desc(.data[["REF_37"]] == .data[["REF_38"]]),
+        CHR,
+        POS_38,
+        POS_37
+      ) |>
+      dplyr::distinct(RSID, EffectAllele, OtherAllele, .keep_all = TRUE)
 
-    merged <- dplyr::inner_join(tbl, ref, by = c("RSID", "EffectAllele", "OtherAllele"))
+    merged <- dplyr::inner_join(
+      tbl, ref,
+      by = c("RSID", "EffectAllele", "OtherAllele"),
+      relationship = "many-to-one"
+    )
 
 
 
@@ -50,16 +65,40 @@ map_indels_dbsnp <- function(tbl, by = "chr:pos", dbsnp_path) {
     ref_data <- match_by(tbl, c("CHR", "POS"), dset)
 
     cli::cli_inform("Getting information on GRCh {other_build}")
-    other_b <- match_by(dplyr::select(ref_data, RSID, OtherAllele, EffectAllele), "RSID", other_path)
-    suffix  <- c(paste0("_", build), paste0("_", other_build))
+    other_b <- match_by(
+      dplyr::select(ref_data, CHR, RSID, OtherAllele, EffectAllele),
+      c("CHR", "RSID"),
+      other_path
+    )
+    suffix <- c(paste0("_", build), paste0("_", other_build))
+    pos_b <- paste0("POS_", build)
+    pos_other <- paste0("POS_", other_build)
 
-    # in both builds
-    ref  <- dplyr::inner_join(ref_data, other_b, by = c("RSID", "EffectAllele", "OtherAllele"), suffix = suffix)
+    # Require same chromosome in both builds and deduplicate to strictly many-to-one
+    ref <- dplyr::inner_join(
+      ref_data, other_b,
+      by = c("CHR", "RSID", "EffectAllele", "OtherAllele"),
+      suffix = suffix,
+      relationship = "many-to-many"
+    ) |>
+      dplyr::filter(!is.na(CHR)) |>
+      dplyr::arrange(
+        dplyr::desc(.data[["REF_37"]] == .data[["REF_38"]]),
+        RSID,
+        .data[[pos_other]]
+      ) |>
+      dplyr::distinct(
+        dplyr::across(dplyr::all_of(c("CHR", pos_b, "EffectAllele", "OtherAllele"))),
+        .keep_all = TRUE
+      )
 
+    join_by_cols <- stats::setNames(
+      c("CHR", pos_b, "EffectAllele", "OtherAllele"),
+      c("CHR", "POS", "EffectAllele", "OtherAllele")
+    )
     merged <-
-      dplyr::inner_join(tbl, ref, by = c("CHR" = paste0("CHR_", build), "POS" = paste0("POS_", build), "EffectAllele", "OtherAllele")) |>
-      dplyr::select(-dplyr::any_of(c(paste0("CHR_", other_build)))) |>
-      dplyr::rename_with(\(x) paste0("POS_", build), "POS")
+      dplyr::inner_join(tbl, ref, by = join_by_cols, relationship = "many-to-one") |>
+      dplyr::rename_with(\(x) pos_b, "POS")
 
 
   }

@@ -228,60 +228,70 @@ end_message <- function(tbl, col) {
 
 
 validate_chr <- function(tbl) {
-  valid_chr <- c(1:22, "X", "Y", "MT", "XY")
-  dplyr::mutate(
-    tbl,
-    CHR = trimws(as.character(CHR)),
-    CHR = stringr::str_to_upper(CHR),
-    # can sometimes be chr22, or ch22
-    CHR = stringr::str_remove(CHR, "CHR"),
-    CHR = stringr::str_remove(CHR, "CH"),
-    # can now handle
-    CHR = dplyr::if_else(CHR == "M", "MT", CHR),
-    CHR = dplyr::if_else(CHR == "23", "X", CHR),
-    CHR = dplyr::if_else(CHR == "24", "Y", CHR),
-    CHR = dplyr::if_else(CHR == "25", "XY", CHR),
-    CHR = dplyr::if_else(CHR == "26", "MT", CHR),
-    invalid_CHR = dplyr::if_else(!CHR %in% valid_chr | is.na(CHR), TRUE, FALSE)
-  )
+  valid_chr <- c(as.character(1:22), "X", "Y", "MT", "XY")
+  chr_remap <- c(M = "MT", "23" = "X", "24" = "Y", "25" = "XY", "26" = "MT")
+  chr_raw <- as.character(tbl$CHR)
+  u_chr <- unique(chr_raw)
+  norm_chr <- toupper(trimws(u_chr))
+  norm_chr <- sub("CHR", "", norm_chr, fixed = TRUE)
+  norm_chr <- sub("CH", "", norm_chr, fixed = TRUE)
+  hit <- match(norm_chr, names(chr_remap))
+  if (any(!is.na(hit))) {
+    norm_chr[!is.na(hit)] <- unname(chr_remap[hit[!is.na(hit)]])
+  }
+  chr_out <- norm_chr[match(chr_raw, u_chr)]
+  tbl$CHR <- chr_out
+  tbl$invalid_CHR <- !(chr_out %in% valid_chr) | is.na(chr_out)
+  tbl
 }
 
 
 validate_effectallele <- function(tbl) {
-  possible_alleles <- c("A", "C","G","T")
-  dplyr::mutate(
-    tbl,
-    EffectAllele = stringr::str_to_upper(trimws(EffectAllele)),
-    invalid_EffectAllele = dplyr::if_else(!EffectAllele %in% possible_alleles, TRUE, FALSE)
-
-  )
-
-
+  possible_alleles <- c("A", "C", "G", "T")
+  ea <- if (is.character(tbl$EffectAllele) && !is.object(tbl$EffectAllele)) {
+    tbl$EffectAllele
+  } else {
+    as.character(tbl$EffectAllele)
+  }
+  bad <- !(ea %in% possible_alleles)
+  if (any(bad)) {
+    ea[bad] <- toupper(trimws(ea[bad]))
+    bad[bad] <- !(ea[bad] %in% possible_alleles)
+  }
+  tbl$EffectAllele <- ea
+  tbl$invalid_EffectAllele <- bad
+  tbl
 }
 
 validate_otherallele <- function(tbl) {
-  possible_alleles <- c("A", "C","G","T")
-  dplyr::mutate(
-    tbl,
-    OtherAllele = stringr::str_to_upper(trimws(OtherAllele)),
-    invalid_OtherAllele = dplyr::if_else(!OtherAllele %in% possible_alleles | OtherAllele == EffectAllele, TRUE, FALSE)
-  )
-
+  possible_alleles <- c("A", "C", "G", "T")
+  oa <- if (is.character(tbl$OtherAllele) && !is.object(tbl$OtherAllele)) {
+    tbl$OtherAllele
+  } else {
+    as.character(tbl$OtherAllele)
+  }
+  bad <- !(oa %in% possible_alleles)
+  if (any(bad)) {
+    oa[bad] <- toupper(trimws(oa[bad]))
+    bad[bad] <- !(oa[bad] %in% possible_alleles)
+  }
+  tbl$OtherAllele <- oa
+  tbl$invalid_OtherAllele <- bad | (!is.na(tbl$EffectAllele) & oa == tbl$EffectAllele)
+  tbl
 }
 
 validate_pos <- function(tbl) {
-  dplyr::mutate(
-    tbl,
-    POS = as.integer(POS),
-    invalid_POS = dplyr::if_else(POS <= 0 | !is.finite(POS) | POS >= 10^9, TRUE, FALSE)
-  )
+  pos <- if (is.integer(tbl$POS) && !is.object(tbl$POS)) tbl$POS else as.integer(tbl$POS)
+  tbl$POS <- pos
+  tbl$invalid_POS <- !is.finite(pos) | pos <= 0L | pos >= 1e9L
+  tbl
 }
 
 
-
 validate_b <- function(tbl) {
-  tbl$B <- as.double(tbl$B)
-  median_b <- round(stats::median(tbl$B, na.rm = TRUE), 5)
+  b <- if (is.double(tbl$B) && !is.object(tbl$B)) tbl$B else as.double(tbl$B)
+  tbl$B <- b
+  median_b <- round(stats::median(b, na.rm = TRUE), 5)
   if (is.na(median_b)) {
     cli::cli_alert_warning("WARNING: All values of B are missing or non-numeric")
   } else {
@@ -295,24 +305,27 @@ validate_b <- function(tbl) {
       cli::cli_alert_info("The median value of B is {median_b}, which seems reasonable")
     }
   }
-  dplyr::mutate(tbl, invalid_B = dplyr::if_else(!is.finite(B), TRUE, FALSE))
+  tbl$invalid_B <- !is.finite(b)
+  tbl
 }
 
 validate_p <- function(tbl, convert_p) {
-  dplyr::mutate(
-    .data = tbl,
-    P = as.double(P), p_was_0 = dplyr::if_else(P == 0, "Yes", "No"),
-    P = dplyr::if_else(p_was_0 == "Yes", convert_p, P),
-    invalid_P = dplyr::if_else(!is.finite(P) | P > 1 | P < 0, TRUE, FALSE)
-  ) |>
-    dplyr::select(-p_was_0)
-
+  p <- if (is.double(tbl$P) && !is.object(tbl$P)) tbl$P else as.double(tbl$P)
+  is_zero <- !is.na(p) & p == 0
+  if (any(is_zero)) {
+    p[is_zero] <- convert_p
+  }
+  tbl$P <- p
+  tbl$invalid_P <- !is.finite(p) | p > 1 | p < 0
+  tbl
 }
 
 validate_z <- function(tbl) {
-  tbl <- dplyr::mutate(tbl, Z = as.double(Z))
-  tbl <- dplyr::mutate(tbl, invalid_Z = dplyr::if_else(!is.finite(Z), TRUE, FALSE))
-  valid_z <- tbl$Z[!tbl$invalid_Z]
+  z <- if (is.double(tbl$Z) && !is.object(tbl$Z)) tbl$Z else as.double(tbl$Z)
+  inv <- !is.finite(z)
+  tbl$Z <- z
+  tbl$invalid_Z <- inv
+  valid_z <- z[!inv]
 
   if (length(valid_z) == 0L) {
     cli::cli_alert_warning("WARNING: All values of Z are missing or non-finite")
@@ -330,92 +343,69 @@ validate_z <- function(tbl) {
 
 
 validate_se <- function(tbl) {
-  dplyr::mutate(
-    tbl,
-    SE = as.double(SE),
-    invalid_SE = dplyr::if_else(SE <= 0 | !is.finite(SE), TRUE, FALSE)
-  )
+  se <- if (is.double(tbl$SE) && !is.object(tbl$SE)) tbl$SE else as.double(tbl$SE)
+  tbl$SE <- se
+  tbl$invalid_SE <- !is.finite(se) | se <= 0
+  tbl
 }
+
 validate_eaf <- function(tbl) {
-  dplyr::mutate(
-    tbl,
-    EAF = as.double(EAF),
-    invalid_EAF = dplyr::if_else(EAF <= 0 | EAF >= 1 | !is.finite(EAF), TRUE, FALSE)
-  )
+  eaf <- if (is.double(tbl$EAF) && !is.object(tbl$EAF)) tbl$EAF else as.double(tbl$EAF)
+  tbl$EAF <- eaf
+  tbl$invalid_EAF <- !is.finite(eaf) | eaf <= 0 | eaf >= 1
+  tbl
 }
 
-validate_n <- function(tbl) {
-  dplyr::mutate(
-    tbl,
-    N = as.integer(N),
-    invalid_N = dplyr::if_else(N <= 0 | !is.finite(N), TRUE, FALSE)
-  )
+validate_positive_int <- function(tbl, col) {
+  v <- if (is.integer(tbl[[col]]) && !is.object(tbl[[col]])) tbl[[col]] else as.integer(tbl[[col]])
+  tbl[[col]] <- v
+  tbl[[paste0("invalid_", col)]] <- !is.finite(v) | v <= 0L
+  tbl
 }
 
-validate_casen <- function(tbl) {
-  dplyr::mutate(
-    tbl,
-    CaseN = as.integer(CaseN),
-    invalid_CaseN = dplyr::if_else(CaseN <= 0 | !is.finite(CaseN), TRUE, FALSE)
-  )
-
-}
-
-validate_controln <- function(tbl) {
-  dplyr::mutate(
-    tbl,
-    ControlN = as.integer(ControlN),
-    invalid_ControlN = dplyr::if_else(ControlN <= 0 | !is.finite(ControlN), TRUE, FALSE)
-  )
-}
-
-validate_effectiven <- function(tbl) {
-  dplyr::mutate(
-    tbl,
-    EffectiveN = as.integer(EffectiveN),
-    invalid_EffectiveN = dplyr::if_else(EffectiveN <= 0 | !is.finite(EffectiveN), TRUE, FALSE)
-  )
-}
+validate_n <- function(tbl) validate_positive_int(tbl, "N")
+validate_casen <- function(tbl) validate_positive_int(tbl, "CaseN")
+validate_controln <- function(tbl) validate_positive_int(tbl, "ControlN")
+validate_effectiven <- function(tbl) validate_positive_int(tbl, "EffectiveN")
 
 validate_info <- function(tbl) {
-  dplyr::mutate(
-    tbl,
-    INFO = as.double(INFO),
-    # some leeway here, info is sometimes about 1
-    invalid_INFO = dplyr::if_else(INFO <= 0 | INFO > 2 | !is.finite(INFO), TRUE, FALSE)
-  )
+  info <- if (is.double(tbl$INFO) && !is.object(tbl$INFO)) tbl$INFO else as.double(tbl$INFO)
+  tbl$INFO <- info
+  # some leeway here, info is sometimes about 1
+  tbl$invalid_INFO <- !is.finite(info) | info <= 0 | info > 2
+  tbl
 }
 
 make_callback <- function(id) {
   outpath <- paste0(id, ".parquet")
 
   callback <- function(tbl) {
-    flags <- dplyr::select(tbl, rowid, dplyr::where(is.logical))
-    if (ncol(flags) == 1) {
+    lgl_cols <- names(tbl)[vapply(tbl, is.logical, logical(1L))]
+    if (length(lgl_cols) == 0L) {
       cli::cli_inform("Found no flags to filter on")
       return(tbl)
     }
 
-    remove <- dplyr::filter(
-      flags,
-      dplyr::if_any(dplyr::where(is.logical), \(x) x)
-    )
-    count_by_flag <-
-      purrr::map(dplyr::select(remove, -rowid), \(x) sum(x, na.rm = TRUE)) |>
-      purrr::keep(\(x) x > 0)
+    any_bad <- Reduce(`|`, as.list(tbl)[lgl_cols])
+    any_bad[is.na(any_bad)] <- FALSE
 
-    if (nrow(remove) > 0) {
+    if (any(any_bad)) {
+      remove <- dplyr::select(tbl[any_bad, , drop = FALSE], dplyr::all_of(c("rowid", lgl_cols)))
+      counts <- vapply(as.list(remove)[lgl_cols], \(x) sum(x, na.rm = TRUE), numeric(1L))
+      counts <- counts[counts > 0]
       cli::cli_h3("Listing how many rows are removed per flag: ")
-      cli::cli_dl(purrr::list_simplify(count_by_flag))
+      cli::cli_dl(counts)
       cli::cli_li("Removed a total of {nrow(remove)} rows: {.file {outpath}}")
-    } else {
-      cli::cli_h3("{.emph All rows passed validation}")
+      arrow::write_parquet(remove, outpath)
+      return(dplyr::select(tbl[!any_bad, , drop = FALSE], -dplyr::all_of(lgl_cols)))
     }
 
-    arrow::write_parquet(remove, outpath)
-
-    dplyr::select(tbl, -dplyr::where(is.logical)) |>
-      dplyr::filter(!rowid %in% remove$rowid)
+    cli::cli_h3("{.emph All rows passed validation}")
+    arrow::write_parquet(
+      dplyr::select(tbl[0L, , drop = FALSE], dplyr::all_of(c("rowid", lgl_cols))),
+      outpath
+    )
+    dplyr::select(tbl, -dplyr::all_of(lgl_cols))
   }
 
   callback

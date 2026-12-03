@@ -39,11 +39,33 @@ flag_duplicates <- function(tbl, column = c("rsid", "chr_pos", "chr_pos_ref_alt"
     rsid_ref_alt = c("RSID", "EffectAllele", "OtherAllele")
   )
 
-  key_df <- tbl[, columns, drop = FALSE]
-  has_na <- Reduce(`|`, lapply(key_df, is.na))
-  is_dup <- (duplicated(key_df) | duplicated(key_df, fromLast = TRUE)) & !has_na
+  check_columns(columns, tbl)
 
-  dplyr::mutate(tbl, {{ new_name }} := is_dup)
+  if (nrow(tbl) == 0L) {
+    tbl[[new_name]] <- logical()
+    return(tbl)
+  }
+
+  if (length(columns) == 1L) {
+    x <- tbl[[columns]]
+    has_na <- is.na(x)
+    if (!anyDuplicated(x)) {
+      is_dup <- logical(length(x))
+    } else {
+      is_dup <- (duplicated(x) | duplicated(x, fromLast = TRUE)) & !has_na
+    }
+  } else {
+    key_dt <- data.table::as.data.table(as.list(tbl)[columns])
+    has_na <- Reduce(`|`, lapply(key_dt, is.na))
+    if (!anyDuplicated(key_dt)) {
+      is_dup <- logical(nrow(tbl))
+    } else {
+      is_dup <- (duplicated(key_dt) | duplicated(key_dt, fromLast = TRUE)) & !has_na
+    }
+  }
+
+  tbl[[new_name]] <- is_dup
+  tbl
 }
 
 #' Detect "indels" in GWAS summary statistics
@@ -61,17 +83,41 @@ flag_duplicates <- function(tbl, column = c("rsid", "chr_pos", "chr_pos_ref_alt"
 #' }
 flag_indels <- function(tbl) {
   stopifnot(all(c("EffectAllele", "OtherAllele") %in% colnames(tbl)))
-  indel_allele_codes <- c("D", "I", "R")
+  acgt <- c("A", "C", "G", "T")
+  ea <- if (is.character(tbl$EffectAllele) && !is.object(tbl$EffectAllele)) {
+    tbl$EffectAllele
+  } else {
+    as.character(tbl$EffectAllele)
+  }
+  oa <- if (is.character(tbl$OtherAllele) && !is.object(tbl$OtherAllele)) {
+    tbl$OtherAllele
+  } else {
+    as.character(tbl$OtherAllele)
+  }
 
-  tbl <- dplyr::mutate(tbl,
-    EffectAllele = stringr::str_to_upper(trimws(EffectAllele)),
-    OtherAllele = stringr::str_to_upper(trimws(OtherAllele)),
-    indel = (stringr::str_length(.data[["EffectAllele"]]) + stringr::str_length(.data[["OtherAllele"]])) > 2,
-    indel = dplyr::if_else(indel, indel, EffectAllele %in% indel_allele_codes | OtherAllele %in% indel_allele_codes)
-    )
+  bad_ea <- !(ea %in% acgt)
+  bad_oa <- !(oa %in% acgt)
+  if (any(bad_ea)) ea[bad_ea] <- toupper(trimws(ea[bad_ea]))
+  if (any(bad_oa)) oa[bad_oa] <- toupper(trimws(oa[bad_oa]))
+
+  tbl$EffectAllele <- ea
+  tbl$OtherAllele <- oa
+
+  if (!any(bad_ea) && !any(bad_oa)) {
+    tbl$indel <- logical(nrow(tbl))
+  } else {
+    cand <- bad_ea | bad_oa
+    is_indel <- logical(nrow(tbl))
+    indel_allele_codes <- c("D", "I", "R")
+    ea_c <- ea[cand]
+    oa_c <- oa[cand]
+    is_long <- (nchar(ea_c, type = "bytes") + nchar(oa_c, type = "bytes")) > 2L
+    is_code <- ea_c %in% indel_allele_codes | oa_c %in% indel_allele_codes
+    is_indel[cand] <- ifelse(is.na(is_long), ifelse(is_code, TRUE, NA), is_long | is_code)
+    tbl$indel <- is_indel
+  }
 
   tbl
-
 }
 
 #' Detect entries that are not valid rsID's in GWAS summary statistics

@@ -117,6 +117,32 @@ formats <- list(
     Z = "Z_STAT",
     N = "OBS_CT"
   ),
+  plink_glm_linear = list(
+    CHR = "#CHROM",
+    POS = "POS",
+    RSID = "ID",
+    EffectAllele = "A1",
+    OtherAllele = "OMITTED",
+    EAF = "A1_FREQ",
+    B = "BETA",
+    SE = "SE",
+    Z = "T_STAT",
+    N = "OBS_CT",
+    P = "P"
+  ),
+  plink_glm_linear_ax = list(
+    CHR = "#CHROM",
+    POS = "POS",
+    RSID = "ID",
+    EffectAllele = "A1",
+    OtherAllele = "AX",
+    EAF = "A1_FREQ",
+    B = "BETA",
+    SE = "SE",
+    Z = "T_STAT",
+    N = "OBS_CT",
+    P = "P"
+  ),
   FINNGEN = list(
     CHR = "#chrom",
     POS = "pos",
@@ -127,6 +153,30 @@ formats <- list(
     P = "pval",
     B = "beta",
     SE = "sebeta"
+  ),
+  BOLT_LMM = list(
+    CHR = "CHR",
+    POS = "BP",
+    RSID = "SNP",
+    EffectAllele = "ALLELE1",
+    OtherAllele = "ALLELE0",
+    EAF = "A1FREQ",
+    B = "BETA",
+    SE = "SE",
+    P = "P_BOLT_LMM"
+  ),
+  SAIGE = list(
+    CHR = "CHR",
+    POS = "POS",
+    RSID = "SNPID",
+    EffectAllele = "Allele2",
+    OtherAllele = "Allele1",
+    EAF = "AF_Allele2",
+    INFO = "imputationInfo",
+    N = "N",
+    B = "BETA",
+    SE = "SE",
+    P = "p.value"
   )
 
 )
@@ -136,6 +186,12 @@ formats <- list(
 # Full credit to Oliver Pain
 colname_dict <- list(
   RSID = c(
+    "RSID",
+    "HM_RSID",
+    "RS_ID",
+    "RS_NUMBER",
+    "RS_NUMBERS",
+    "RSNUMBER",
     "SNP",
     "PREDICTOR",
     "SNPID",
@@ -143,20 +199,15 @@ colname_dict <- list(
     "MARKER_NAME",
     "SNPTESTID",
     "ID_DBSNP49",
-    "RSID",
     "ID",
-    "RS_NUMBER",
     "MARKER",
     "RS",
-    "RSNUMBER",
-    "RS_NUMBERS",
     "SNP.NAME",
     "SNP ID",
     "SNP_ID",
     "LOCATIONALID",
     "ASSAY_NAME",
-    "VARIANT_ID",
-    "HM_RSID"
+    "VARIANT_ID"
   ),
   EffectAllele = c(
     "A1",
@@ -234,6 +285,7 @@ colname_dict <- list(
   ),
   SE = c(
     "SE",
+    "SEBETA",
     "STDER",
     "STDERR",
     "STD",

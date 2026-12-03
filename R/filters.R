@@ -22,97 +22,94 @@ filter_min_eaf <- function(tbl, min_EAF, filepaths) {
 }
 
 remove_rows_with_na <- function(tbl, columns, filepath) {
+  if (nrow(tbl) == 0L) {
+    cli::cli_alert_success("No rows contained missing values in {columns}")
+    return(tbl)
+  }
 
-  tmp <- tidyr::drop_na(tbl, dplyr::all_of(columns))
-  na_rows <- dplyr::anti_join(tbl, tmp, by = "rowid") |>
-    dplyr::select(rowid)
-
-  if(nrow(na_rows) > 0) {
-
-
+  is_na <- Reduce(`|`, lapply(as.list(tbl)[columns], is.na))
+  if (any(is_na)) {
+    na_rows <- dplyr::tibble(rowid = tbl$rowid[is_na])
     cli::cli_alert_danger("Found {nrow(na_rows)} rows with missing values in {columns}. These are removed: ")
     cli::cli_inform("{.file {filepath}}")
     arrow::write_parquet(na_rows, filepath)
-
+    tbl <- tbl[!is_na, , drop = FALSE]
   } else {
-
     cli::cli_alert_success("No rows contained missing values in {columns}")
-
   }
 
-  tmp
-
+  tbl
 }
 
 
-
-
-
-
 remove_duplicates <- function(tbl, columns = NULL, filepath) {
-
-
-  # arrange by numeric P if possible - dplyr::distinct() keeps the first row
-  if ("P" %in% colnames(tbl)) {
-    p_num <- suppressWarnings(as.double(tbl$P))
-    tbl <- tbl[order(p_num, na.last = TRUE), , drop = FALSE]
-  }
-
-  # -------------------------------------------------------------------------
-
-  if(is.null(columns)) {
-    if(all(c("CHR", "POS") %in% colnames(tbl))) {
+  if (is.null(columns)) {
+    if (all(c("CHR", "POS") %in% colnames(tbl))) {
       columns <- c("CHR", "POS", "EffectAllele", "OtherAllele")
     } else {
       columns <- c("RSID", "EffectAllele", "OtherAllele")
     }
   }
 
-  # -------------------------------------------------------------------------
-
-
-
-  # remove duplicates using cols_to_use
-  no_dups <- dplyr::distinct(tbl, dplyr::pick(dplyr::all_of(columns)), .keep_all = TRUE)
-
-  # find which rows were removed
-  removed <- dplyr::anti_join(tbl, no_dups, by = "rowid")
-
-  # logging
   cli::cli_alert_info("Looking for duplications with columns: {columns}")
-  if(nrow(removed) > 0) {
-
-    cli::cli_alert_danger("Removed {nrow(removed)} rows flagged as duplications")
-    cli::cli_li("{.file {filepath}}")
-    arrow::write_parquet(removed, filepath)
-
-  } else {
-
+  if (nrow(tbl) <= 1L) {
     cli::cli_alert_success("Found no duplications")
+    return(tbl)
   }
 
-  # done --------------------------------------------------------------------
+  dt_keys <- data.table::as.data.table(as.list(tbl)[columns])
+  if (!anyDuplicated(dt_keys)) {
+    cli::cli_alert_success("Found no duplications")
+    return(tbl)
+  }
 
+  if ("P" %in% colnames(tbl)) {
+    dup_idx <- which(duplicated(dt_keys) | duplicated(dt_keys, fromLast = TRUE))
+    p_sub <- suppressWarnings(as.double(tbl$P[dup_idx]))
+    dup_idx_ord <- dup_idx[order(p_sub, na.last = TRUE)]
+    drop_idx <- dup_idx_ord[duplicated(dt_keys[dup_idx_ord])]
+  } else {
+    drop_idx <- which(duplicated(dt_keys))
+  }
 
-  no_dups
+  removed <- tbl[drop_idx, , drop = FALSE]
+  cli::cli_alert_danger("Removed {nrow(removed)} rows flagged as duplications")
+  cli::cli_li("{.file {filepath}}")
+  arrow::write_parquet(removed, filepath)
 
+  tbl[-drop_idx, , drop = FALSE]
 }
 
 
-
-
+validate_indel_alleles <- function(tbl) {
+  ea <- trimws(toupper(as.character(tbl$EffectAllele)))
+  oa <- trimws(toupper(as.character(tbl$OtherAllele)))
+  valid_pat <- "^(?:[ACGT]+|[DI][0-9]*|R)$"
+  bad_ea <- is.na(ea) | !grepl(valid_pat, ea)
+  bad_oa <- is.na(oa) | !grepl(valid_pat, oa) | (!is.na(ea) & oa == ea)
+  tbl$EffectAllele <- ea
+  tbl$OtherAllele <- oa
+  tbl$invalid_indel_alleles <- bad_ea | bad_oa
+  tbl
+}
 
 detect_indels <- function(tbl, indel_strategy, filepaths, convert_p, dbsnp_path) {
-
   cli::cli_ol(c(
     "EffectAllele or OtherAllele, character length > 1: A vs AA",
     "EffectAllele or OtherAllele coded as 'D', 'I', or 'R'"
   ))
 
-
   tbl <- flag_indels(tbl)
-  indels <-  dplyr::select(dplyr::filter(tbl,  .data[["indel"]]), -indel)
-  without_indels <- dplyr::select(dplyr::filter(tbl, !.data[["indel"]]), -indel)
+  is_indel <- !is.na(tbl$indel) & tbl$indel
+  tbl$indel <- NULL
+
+  if (any(is_indel)) {
+    indels <- tbl[is_indel, , drop = FALSE]
+    without_indels <- tbl[!is_indel, , drop = FALSE]
+  } else {
+    indels <- tbl[0L, , drop = FALSE]
+    without_indels <- tbl
+  }
   cli::cli_alert_success("Detected {nrow(indels)} rows as indels")
 
 
@@ -127,6 +124,7 @@ detect_indels <- function(tbl, indel_strategy, filepaths, convert_p, dbsnp_path)
     indels <- dplyr::filter(indels, FALSE)
   } else if(nrow(indels) > 0 & indel_strategy == "keep") {
 
+    indels <- validate_indel_alleles(indels)
     indels <- validate_sumstat(
       tbl = indels,
       remove_cols = c("EffectAllele", "OtherAllele"),
@@ -135,6 +133,7 @@ detect_indels <- function(tbl, indel_strategy, filepaths, convert_p, dbsnp_path)
     )
 
   } else if(nrow(indels) > 0 & indel_strategy == "qc") {
+    indels <- validate_indel_alleles(indels)
     indels <- validate_sumstat(
       tbl = indels,
       remove_cols = c("EffectAllele", "OtherAllele"),

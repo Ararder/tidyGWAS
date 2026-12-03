@@ -467,3 +467,27 @@ test_that("tidyGWAS() handles RSID-only integer RSIDs with indels and all-invali
   expect_identical(nrow(res_int), 1L)
   expect_true(res_int$indel)
 })
+
+test_that("tidyGWAS() supports save_raw = FALSE while preserving full removal accounting", {
+  syn_dbsnp <- make_synthetic_dbsnp()
+  syn <- make_synthetic_sumstat("37")
+  syn$SE[2L] <- -1
+
+  out_false <- file.path(withr::local_tempdir(), "no_raw")
+  res_false <- tidyGWAS(syn, dbsnp_path = syn_dbsnp, save_raw = FALSE, output_dir = out_false)
+  expect_valid_tidygwas_output(res_false, out_dir = out_false, input_nrow = 5L)
+  expect_identical(nrow(res_false), 4L)
+  expect_false(dir.exists(file.path(out_false, "raw")))
+  meta <- yaml::read_yaml(file.path(out_false, "metadata.yaml"))
+  expect_false(meta$save_raw)
+
+  out_true <- file.path(withr::local_tempdir(), "with_raw")
+  res_true <- tidyGWAS(syn, dbsnp_path = syn_dbsnp, save_raw = TRUE, output_dir = out_true)
+  expect_identical(res_false, res_true)
+  expect_true(dir.exists(file.path(out_true, "raw")))
+
+  expect_error(
+    tidyGWAS(syn, dbsnp_path = syn_dbsnp, save_raw = "no", output_dir = file.path(withr::local_tempdir(), "bad_sr")),
+    regexp = "save_raw"
+  )
+})

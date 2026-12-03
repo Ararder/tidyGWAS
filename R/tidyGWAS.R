@@ -38,6 +38,9 @@ utils::globalVariables(c(
 #'  * 'hivestyle' corresponds to [arrow::write_dataset()] split by `CHR`
 #'
 #' @param logfile Should messages be redirected to a logfile?
+#' @param save_raw Should the raw parsed input be written to `raw/<filename>.parquet`?
+#'  Defaults to `TRUE`. Set to `FALSE` to skip writing the raw parquet backup on
+#'  large files; removal accounting still runs using in-memory row IDs.
 #' @param column_names a named list of column names:
 #' `list(RSID = "SNP", POS = "BP")`
 #' @param CaseN manually input number of cases
@@ -97,7 +100,8 @@ tidyGWAS <- function(
     convert_p = 2.225074e-308,
     repair_cols = TRUE,
     keep_columns = FALSE,
-    logfile = FALSE
+    logfile = FALSE,
+    save_raw = TRUE
 ) {
   rlang::check_required(tbl)
   rlang::check_required(dbsnp_path)
@@ -117,7 +121,7 @@ tidyGWAS <- function(
     allow_duplications = allow_duplications,
     convert_p = convert_p,
     repair_cols = repair_cols, keep_columns = keep_columns,
-    logfile = logfile
+    logfile = logfile, save_raw = save_raw
   )
 
   # Part 1: Input parse & column standardization ------------------------------
@@ -125,7 +129,8 @@ tidyGWAS <- function(
   parsed <- parse_input(tbl, ...)
   tbl <- parsed$tbl
   rows_start <- nrow(tbl)
-  filepaths <- setup_pipeline_paths(output_dir, parsed$filename)
+  start_ids <- tbl$rowid
+  filepaths <- setup_pipeline_paths(output_dir, parsed$filename, save_raw = save_raw)
 
   if (isTRUE(logfile)) {
     cli::cli_alert_info("Output is redirected to logfile: {.file {filepaths$logfile}}")
@@ -139,7 +144,9 @@ tidyGWAS <- function(
   cli::cli_inform("with {rows_start} rows in input data.frame")
   cli::cli_alert_info("Saving output in folder: {.file {filepaths$base}}")
 
-  arrow::write_parquet(tbl, filepaths$raw_sumstats)
+  if (isTRUE(save_raw)) {
+    arrow::write_parquet(tbl, filepaths$raw_sumstats)
+  }
 
   prep <- prepare_input_columns(
     tbl = tbl,
@@ -239,7 +246,12 @@ tidyGWAS <- function(
     }
   }
 
-  identify_removed_rows(dplyr::select(main, rowid), filepaths)
+  identify_removed_rows(
+    dplyr::select(main, rowid),
+    filepaths,
+    rows_start = rows_start,
+    start_ids = start_ids
+  )
 
   if (flag_discrep_freq != "None") {
     if (!"EAF" %in% colnames(main)) {
@@ -282,6 +294,7 @@ tidyGWAS <- function(
     repair_cols = repair_cols,
     keep_columns = keep_columns,
     logfile = logfile,
+    save_raw = save_raw,
     default_build = default_build,
     inferred_build = aligned$inferred_build,
     study_ControlN = ControlN,
@@ -299,6 +312,7 @@ validate_tidyGWAS_args <- function(
     tbl, dbsnp_path, output_dir,
     CaseN, ControlN, N, est_ancestry, impute_freq, impute_freq_file,
     min_EAF, allow_duplications, convert_p, repair_cols, keep_columns, logfile,
+    save_raw = TRUE,
     call = rlang::caller_env()
 ) {
   (rlang::is_scalar_character(tbl) | "data.frame" %in% class(tbl)) ||
@@ -343,6 +357,7 @@ validate_tidyGWAS_args <- function(
   stopifnot(rlang::is_bool(keep_columns))
   stopifnot(rlang::is_bool(allow_duplications))
   stopifnot("logfile can only be TRUE or FALSE" = rlang::is_bool(logfile))
+  stopifnot("save_raw can only be TRUE or FALSE" = rlang::is_bool(save_raw))
   stopifnot("The `output_dir` specified already exists" = !dir.exists(output_dir))
 
   invisible(TRUE)
@@ -419,7 +434,7 @@ process_chrpos_track <- function(
 process_rsid_track <- function(
     tbl, build, default_build, dbsnp_path, filepaths, convert_p, allow_duplications
 ) {
-  inferred_build <- default_build
+  effective_build <- if (build == "NA") default_build else build
   tbl <- dplyr::select(tbl, -dplyr::any_of(c("CHR", "POS")))
   orig_tbl <- tbl
   tbl <- update_rsid(tbl, dbsnp_path = dbsnp_path, filepath = filepaths$updated_rsid)
@@ -428,15 +443,11 @@ process_rsid_track <- function(
   without_rsid <- rsid_split$without_rsid
   tbl <- rsid_split$main
 
-  main <- NULL
   if (nrow(tbl) > 0L) {
     cli::cli_h3("4a) Validating columns with a valid RSID")
     cli::cli_inform("Number of rows with valid RSID: {nrow(tbl)}")
     main_callback <- make_callback(filepaths$removed_validate_rsid)
     tbl <- validate_sumstat(tbl, filter_func = main_callback, convert_p = convert_p)
-    if (nrow(tbl) > 0L) {
-      main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = default_build)
-    }
   }
 
   if (!is.null(without_rsid) && nrow(without_rsid) > 0L) {
@@ -444,10 +455,29 @@ process_rsid_track <- function(
     cli::cli_inform("Number of rows with CHR:POS in RSID column: {nrow(without_rsid)}")
     without_rsid_callback <- make_callback(filepaths$removed_validate_rsid_without_rsid)
     without_rsid <- validate_sumstat(without_rsid, filter_func = without_rsid_callback, convert_p = convert_p)
-    if (nrow(without_rsid) > 0L) {
-      without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = build)
-      main <- dplyr::bind_rows(main, without_rsid)
+  }
+
+  if (build == "NA" && !is.null(without_rsid) && nrow(without_rsid) > 0L) {
+    effective_build <- infer_build(without_rsid, dbsnp_path = dbsnp_path)
+    if (nrow(tbl) > 0L && effective_build != default_build) {
+      cli::cli_warn(
+        paste0(
+          "CHR:POS entries in {.field RSID} inferred genome build GRCh{effective_build} ",
+          "(differing from {.arg default_build} = {.val {default_build}}). ",
+          "Aligning the entire RSID track to GRCh{effective_build} to avoid split-build alignment."
+        )
+      )
     }
+  }
+
+  main <- NULL
+  if (nrow(tbl) > 0L) {
+    main <- repair_ids(tbl, dbsnp_path = dbsnp_path, repair = "pos", build = effective_build)
+  }
+
+  if (!is.null(without_rsid) && nrow(without_rsid) > 0L) {
+    without_rsid <- repair_ids(without_rsid, dbsnp_path = dbsnp_path, repair = "rsid", build = effective_build)
+    main <- dplyr::bind_rows(main, without_rsid)
   }
 
   if (is.null(main)) {
@@ -471,7 +501,7 @@ process_rsid_track <- function(
     )
   }
 
-  list(main = main, inferred_build = inferred_build)
+  list(main = main, inferred_build = effective_build)
 }
 
 merge_indels_and_flag_multiallelic <- function(main, indels, inferred_build) {

@@ -27,7 +27,8 @@ tidyGWAS(
   convert_p = 2.225074e-308,
   repair_cols = TRUE,
   keep_columns = FALSE,
-  logfile = FALSE
+  logfile = FALSE,
+  save_raw = TRUE
 )
 }
 \arguments{
@@ -91,6 +92,10 @@ tidyGWAS needs to decide on which reference genome to compare alleles with.}
 standard format be retained in the cleaned output?}
 
 \item{logfile}{Should messages be redirected to a logfile?}
+
+\item{save_raw}{Should the raw parsed input be written to \verb{raw/<filename>.parquet}?
+Defaults to \code{TRUE}. Set to \code{FALSE} to skip writing the raw parquet backup on
+large files; removal accounting still runs using in-memory row IDs.}
 }
 \value{
 a \code{\link[dplyr:reexports]{dplyr::tibble()}}

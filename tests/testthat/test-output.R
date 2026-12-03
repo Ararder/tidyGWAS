@@ -43,3 +43,15 @@ test_that("write_finished_tidyGWAS() writes a readable empty hivestyle directory
   expect_identical(nrow(disk), 0L)
   expect_identical(colnames(disk), colnames(res))
 })
+
+test_that("standardize_column_order() strips classes from classed numeric columns", {
+  df <- dplyr::tibble(
+    CHR = "1", POS_38 = 110000L, POS_37 = 100000L, RSID = "rs1000001",
+    EffectAllele = "G", OtherAllele = "A",
+    B = structure(0.05, class = "classed_double"),
+    rowid = 1L, multi_allelic = FALSE, REF_37 = "A", REF_38 = "A"
+  )
+  out <- standardize_column_order(df)
+  expect_false(is.object(out$B))
+  expect_identical(out$B, 0.05)
+})
